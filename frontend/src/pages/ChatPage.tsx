@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { addToStoredDraft, loadDraft, saveDraft } from "@/lib/chatDraft";
 import { uid } from "@/lib/utils";
 import { Composer, ATTACH_ACCEPT } from "@/components/chat/Composer";
-import { Message, type SourceInfo, type ToolCall, type ToolResult } from "@/components/chat/Message";
+import { Message } from "@/components/chat/Message";
 import { useSessions } from "@/context/SessionsContext";
 import { useStt, type SttMode } from "@/hooks/useStt";
 import { api, errorMessage } from "@/lib/api";
@@ -26,6 +26,7 @@ import {
   writeSeenDefault,
 } from "@/lib/modelChoice";
 import { ChatSocket, type ChatStreamEvent } from "@/lib/chatSocket";
+import { applyStreamEvent, isBusy, isImage, waitingText, type LiveMessage } from "@/lib/chatStream";
 import type {
   ChatAttachment,
   ChatMessage,
@@ -34,20 +35,6 @@ import type {
   ModelsResponse,
   SessionWithMessages,
 } from "@/lib/types";
-
-interface LiveMessage {
-  role: "user" | "assistant";
-  content: string;
-  reasoning?: string;
-  tools?: ToolCall[];
-  toolResults?: ToolResult[];
-  sources?: SourceInfo[];
-  streaming?: boolean;
-  // Dateinamen der mit dieser Nachricht angehängten Dateien (nur live bekannt).
-  attachments?: string[];
-  // Hinweis, solange die Antwort auf einen Anhang wartet
-  waiting?: string;
-}
 
 /**
  * Ändert die letzte Assistenten-Nachricht, ohne sie zu mutieren. Updater laufen unter
@@ -435,38 +422,7 @@ export function ChatPage() {
         return;
       }
 
-      updateLastAssistant(setMessages, (last) => {
-        const m = { ...last };
-        if (event.reasoning) {
-          m.reasoning = (m.reasoning || "") + event.reasoning;
-          m.tools = m.tools ?? [];
-        }
-        if (event.token) m.content += event.token;
-        if (event.sources) m.content += event.sources;
-        if (event.tool_start) {
-          m.tools = [...(m.tools ?? []), { name: event.tool_start, status: "running" }];
-        }
-        if (event.tool_end) {
-          const tools = [...(m.tools ?? [])];
-          const idx = tools.findIndex(
-            (t) => t.name === event.tool_end && t.status === "running",
-          );
-          if (idx >= 0) tools[idx] = { ...tools[idx], status: "done" };
-          m.tools = tools;
-        }
-        if (event.tool_result) {
-          m.toolResults = [...(m.toolResults ?? []), event.tool_result];
-        }
-        if (event.source_list) {
-          const seen = new Set((m.sources ?? []).map((x) => `${x.filename}|${x.section}`));
-          m.sources = [
-            ...(m.sources ?? []),
-            ...event.source_list.filter((x) => !seen.has(`${x.filename}|${x.section}`)),
-          ];
-        }
-        if (event.done) m.streaming = false;
-        return m;
-      });
+      updateLastAssistant(setMessages, (last) => applyStreamEvent(last, event));
       scrollToBottom();
     },
     [scrollToBottom],
@@ -482,9 +438,7 @@ export function ChatPage() {
       // Antwort darauf (sonst wuerde das Modell ohne den Dateiinhalt antworten).
       // Bilder warten nicht auf das Lesen, wenn das Modell sie selbst sieht (nur auf den Upload).
       const sees = Boolean(activeModel?.vision);
-      const isImage = (a: ChatAttachment) => /\.(png|jpe?g|webp|gif|bmp)$/i.test(a.filename);
-      const isBusy = (a: ChatAttachment) =>
-        a.status === "uploading" || (a.status === "processing" && !(sees && isImage(a)));
+      const isBusyNow = (a: ChatAttachment) => isBusy(a, sees);
       const initial = attachments.filter((a) => a.status !== "error");
       setMessages((prev) => [
         ...prev,
@@ -499,16 +453,14 @@ export function ChatPage() {
           streaming: true,
           tools: [],
           toolResults: [],
-          waiting: attachments.some(isBusy)
-            ? `Warte, bis ${attachments.filter(isBusy).map((a) => `„${a.filename}“`).join(", ")} gelesen ${attachments.filter(isBusy).length > 1 ? "sind" : "ist"} …`
-            : undefined,
+          waiting: waitingText(attachments, sees),
         },
       ]);
       requestAnimationFrame(() => scrollToBottom(true));
 
       try {
         const deadline = Date.now() + 10 * 60 * 1000;
-        while (attachmentsRef.current.some(isBusy)) {
+        while (attachmentsRef.current.some(isBusyNow)) {
           if (controller.signal.aborted) throw new DOMException("abgebrochen", "AbortError");
           if (Date.now() > deadline) throw new Error("Der Anhang wird zu lange verarbeitet.");
           await new Promise((r) => setTimeout(r, 300));
