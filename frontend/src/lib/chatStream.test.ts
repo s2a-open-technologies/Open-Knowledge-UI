@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyStreamEvent, isBusy, waitingText, type LiveMessage } from "@/lib/chatStream";
+import { applyStreamEvent, isBusy, visibleImageIds, waitForAttachments, waitingText, type LiveMessage } from "@/lib/chatStream";
 import type { ChatAttachment } from "@/lib/types";
 
 const base: LiveMessage = { role: "assistant", content: "" };
@@ -49,5 +49,37 @@ describe("Anhaenge", () => {
     expect(waitingText([att("a.pdf", "processing"), att("b.pdf", "uploading")], false)).toBe(
       "Warte, bis „a.pdf“, „b.pdf“ gelesen sind …",
     );
+  });
+});
+
+describe("waitForAttachments", () => {
+  it("kehrt sofort zurueck, wenn nichts wartet", async () => {
+    await expect(waitForAttachments(() => [att("a.pdf", "ready")], false, new AbortController().signal)).resolves.toBeUndefined();
+  });
+
+  it("bricht bei Abbruch mit AbortError ab", async () => {
+    const c = new AbortController();
+    c.abort();
+    await expect(waitForAttachments(() => [att("a.pdf", "processing")], false, c.signal)).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("meldet eine Zeitueberschreitung", async () => {
+    await expect(
+      waitForAttachments(() => [att("a.pdf", "processing")], false, new AbortController().signal, -1, 1),
+    ).rejects.toThrow("zu lange");
+  });
+
+  it("endet, sobald der Anhang fertig ist", async () => {
+    const list = [att("a.pdf", "processing")];
+    setTimeout(() => (list[0] = att("a.pdf", "ready")), 5);
+    await waitForAttachments(() => list, false, new AbortController().signal, 1000, 2);
+  });
+});
+
+describe("visibleImageIds", () => {
+  it("liefert nur fertige Bilder und nur bei Bild-Modellen", () => {
+    const list = [att("a.png", "ready"), att("b.pdf", "ready"), att("c.png", "error"), att("d.png", "uploading")];
+    expect(visibleImageIds(list, true)).toEqual(["a.png"]);
+    expect(visibleImageIds(list, false)).toEqual([]);
   });
 });

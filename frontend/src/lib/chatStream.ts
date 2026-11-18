@@ -64,3 +64,27 @@ export function waitingText(attachments: ChatAttachment[], sees: boolean): strin
   const names = busy.map((a) => `„${a.filename}“`).join(", ");
   return `Warte, bis ${names} gelesen ${busy.length > 1 ? "sind" : "ist"} …`;
 }
+
+/** Wartet, bis kein Anhang mehr gelesen wird; bricht bei ``signal`` oder nach ``timeoutMs`` ab. */
+export async function waitForAttachments(
+  current: () => ChatAttachment[],
+  sees: boolean,
+  signal: AbortSignal,
+  timeoutMs = 10 * 60 * 1000,
+  pollMs = 300,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (current().some((a) => isBusy(a, sees))) {
+    if (signal.aborted) throw new DOMException("abgebrochen", "AbortError");
+    if (Date.now() > deadline) throw new Error("Der Anhang wird zu lange verarbeitet.");
+    await new Promise((r) => setTimeout(r, pollMs));
+  }
+}
+
+/** IDs der Bilder, die das Modell selbst sieht (nur wenn es Bilder versteht). */
+export function visibleImageIds(attachments: ChatAttachment[], sees: boolean): string[] {
+  if (!sees) return [];
+  return attachments
+    .filter((a) => isImage(a) && a.status !== "error" && a.status !== "uploading")
+    .map((a) => a.id);
+}

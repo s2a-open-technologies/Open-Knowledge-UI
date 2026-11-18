@@ -26,9 +26,14 @@ import {
   writeSeenDefault,
 } from "@/lib/modelChoice";
 import { ChatSocket, type ChatStreamEvent } from "@/lib/chatSocket";
-import { applyStreamEvent, isBusy, isImage, waitingText, type LiveMessage } from "@/lib/chatStream";
+import {
+  applyStreamEvent,
+  visibleImageIds,
+  waitForAttachments,
+  waitingText,
+  type LiveMessage,
+} from "@/lib/chatStream";
 import type {
-  ChatAttachment,
   ChatMessage,
   Knowledge,
   ModelEntry,
@@ -351,7 +356,6 @@ export function ChatPage() {
       // Antwort darauf (sonst wuerde das Modell ohne den Dateiinhalt antworten).
       // Bilder warten nicht auf das Lesen, wenn das Modell sie selbst sieht (nur auf den Upload).
       const sees = Boolean(activeModel?.vision);
-      const isBusyNow = (a: ChatAttachment) => isBusy(a, sees);
       const initial = attachments.filter((a) => a.status !== "error");
       setMessages((prev) => [
         ...prev,
@@ -372,23 +376,14 @@ export function ChatPage() {
       requestAnimationFrame(() => scrollToBottom(true));
 
       try {
-        const deadline = Date.now() + 10 * 60 * 1000;
-        while (attachmentsRef.current.some(isBusyNow)) {
-          if (controller.signal.aborted) throw new DOMException("abgebrochen", "AbortError");
-          if (Date.now() > deadline) throw new Error("Der Anhang wird zu lange verarbeitet.");
-          await new Promise((r) => setTimeout(r, 300));
-        }
+        await waitForAttachments(() => attachmentsRef.current, sees, controller.signal);
         const failed = attachmentsRef.current.filter((a) => a.status === "error");
         if (failed.length > 0) {
           toast.error(
             `„${failed.map((a) => a.filename).join("“, „")}“ konnte nicht gelesen werden – die Frage wird ohne diesen Anhang gestellt.`,
           );
         }
-        const imageIds = sees
-          ? attachmentsRef.current
-              .filter((a) => isImage(a) && a.status !== "error" && a.status !== "uploading")
-              .map((a) => a.id)
-          : [];
+        const imageIds = visibleImageIds(attachmentsRef.current, sees);
         setAttachments([]);
         updateLastAssistant(setMessages, (last) => ({ ...last, waiting: undefined }));
 
