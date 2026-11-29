@@ -195,7 +195,7 @@ def retrieval_test(user: CurrentUser, body: RetrievalTestRequest | None = None):
             )
         except Exception as e:
             logger.exception("Retrieval-Test fehlgeschlagen")
-            raise fail(f"Pipeline-Fehler: {type(e).__name__}: {e}", 500)
+            raise fail(f"Pipeline-Fehler: {type(e).__name__} (Einzelheiten im Server-Log)", 500)
         results.append(
             {
                 "knowledge_id": k["id"],

@@ -39,6 +39,14 @@ class ApiError(Exception):
         self.payload = {**extra, "error": error}
 
 
+def internal_error(message: str, exc: BaseException, status: int = 500) -> ApiError:
+    """Unerwarteter Fehler: Einzelheiten nur ins Log, der Client bekommt nur ``message`` (kein Stack, kein Pfad)."""
+    from logging import getLogger
+
+    getLogger("app.api").error(f"{message}: {type(exc).__name__}: {exc}", exc_info=exc)
+    return ApiError(status, message, success=False)
+
+
 def fail(message: str, status: int = 400) -> ApiError:
     """Fachlicher Fehler mit ``success: false`` (``raise fail("Name fehlt", 400)``)."""
     return ApiError(status, message, success=False)

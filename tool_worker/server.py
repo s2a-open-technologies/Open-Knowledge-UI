@@ -2,6 +2,7 @@
 
 import hmac
 import logging
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -129,12 +130,11 @@ def create_app(
             or file.startswith("/")
         ):
             return None
-        base = root()
-        target = (base / file).resolve()
-        try:
-            target.relative_to(base)
-        except ValueError:
+        base = os.path.realpath(root())
+        full = os.path.realpath(os.path.join(base, file))
+        if not full.startswith(base + os.sep):
             return None
+        target = Path(full)
         if target.suffix.lower() not in SUFFIXES or not target.is_file():
             return None
         return target

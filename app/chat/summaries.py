@@ -44,11 +44,12 @@ def user_dir(user_id: int | None, create: bool = False) -> Path:
 
 def safe_path(user_id: int | None, filename: str) -> Path | None:
     """Pfad einer .md-Datei im Ordner des Nutzers oder ``None`` (Ausbruchsversuch, falsche Endung)."""
-    folder = user_dir(user_id).resolve()
-    path = (folder / filename).resolve()
-    if path.parent != folder or path.suffix != ".md":
+    folder = os.path.realpath(user_dir(user_id))
+    path = os.path.realpath(os.path.join(folder, filename))
+    # Muss direkt im Ordner des Nutzers liegen (kein Unterordner, kein ".."), nur .md
+    if os.path.dirname(path) != folder or not path.startswith(folder + os.sep) or not path.endswith(".md"):
         return None
-    return path
+    return Path(path)
 
 
 def adopt_legacy(user_id: int) -> int:

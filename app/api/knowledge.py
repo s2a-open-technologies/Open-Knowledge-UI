@@ -24,8 +24,8 @@ from logging import getLogger
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from app.api._common import abort_if_reindexing, as_int, require_knowledge
-from app.api.errors import ApiError, fail
+from app.api.common import abort_if_reindexing, as_int, require_knowledge
+from app.api.errors import ApiError, fail, internal_error
 from app.api.schemas.common import Loose, Success
 from app.api.schemas.knowledge import (
     FilterTest,
@@ -149,7 +149,7 @@ def knowledge_create(user: CurrentUser, body: KnowledgeCreate | None = None):
         )
     except Exception as e:
         delete_knowledge(knowledge["id"])
-        raise fail(f"Qdrant Fehler: {e!s}", 500)
+        raise internal_error("Die Vektordatenbank ist nicht erreichbar oder lehnt die Anlage ab", e)
     return _knowledge_with_counts(knowledge, user)
 
 

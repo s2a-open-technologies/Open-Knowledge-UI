@@ -23,8 +23,8 @@ from logging import getLogger
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from app.api._common import as_int, public_base_url
-from app.api.errors import fail
+from app.api.common import as_int, public_base_url
+from app.api.errors import fail, internal_error
 from app.api.schemas.admin import (
     AuditEvents,
     AuthTest,
@@ -535,7 +535,7 @@ def tools_test(_user: SettingsAdmin, body: ToolsTest | None = None):
     try:
         result = test(form)
     except Exception as e:
-        raise fail(f"Unerwarteter Fehler: {e}", 500)
+        raise internal_error("Der Test ist unerwartet fehlgeschlagen", e)
     return JSONResponse(result, status_code=200 if result.get("success") else 502)
 
 

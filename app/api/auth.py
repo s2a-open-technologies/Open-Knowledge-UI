@@ -23,7 +23,7 @@ from logging import getLogger
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.api._common import public_base_url
+from app.api.common import public_base_url
 from app.api.errors import ApiError, fail
 from app.api.schemas.auth import (
     ChangePasswordRequest,

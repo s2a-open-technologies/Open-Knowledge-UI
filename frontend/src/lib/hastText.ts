@@ -50,7 +50,7 @@ export function toCsv(rows: string[][]): string {
 /** Markdown-Tabelle fuer die Zwischenablage. */
 export function toMarkdownTable(rows: string[][]): string {
   if (rows.length === 0) return "";
-  const esc = (v: string) => v.replace(/\|/g, "\\|");
+  const esc = (v: string) => v.replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
   const line = (r: string[]) => `| ${r.map(esc).join(" | ")} |`;
   const [head, ...body] = rows;
   return [line(head), line(head.map(() => "---")), ...body.map(line)].join("\n");
