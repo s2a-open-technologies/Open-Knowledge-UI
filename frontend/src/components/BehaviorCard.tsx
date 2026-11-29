@@ -118,13 +118,13 @@ export function BehaviorCard() {
                 <Textarea
                   id="behavior-prompt"
                   rows={16}
-                  className="font-mono text-sm"
+                  className="bg-background font-mono text-sm"
                   value={cfg.prompt}
                   onChange={(e) => setCfg({ ...cfg, prompt: e.target.value })}
                 />
               </div>
             ) : (
-              <div className="rounded-2xl border border-border-base bg-surface px-4 py-3">
+              <div className="rounded-2xl border border-border-base bg-background px-4 py-3">
                 {cfg.prompt.trim() ? (
                   <Markdown content={cfg.prompt} />
                 ) : (

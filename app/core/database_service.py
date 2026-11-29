@@ -617,6 +617,38 @@ class DatabaseService:
         finally:
             db.close()
 
+    def drop_last_exchange(self, session_id: str) -> bool:
+        """Loescht das letzte Frage-Antwort-Paar (fuer "Antwort neu erzeugen").
+
+        Nur, wenn die letzten beiden Nachrichten Frage und Antwort sind. Deckt eine Zusammenfassung
+        das Paar ab, wird sie verworfen (der Verlauf bleibt vollstaendig und wird neu zusammengefasst).
+        """
+        db = self.get_session()
+        try:
+            rows = (
+                db.query(Message)
+                .filter_by(session_id=session_id)
+                .order_by(Message.created_at.desc(), Message.id.desc())
+                .limit(2)
+                .all()
+            )
+            if len(rows) < 2 or rows[0].role != "assistant" or rows[1].role != "user":
+                return False
+            first_id = rows[1].id
+            sess = db.query(ChatSession).filter_by(id=session_id).first()
+            if sess and sess.summary_through_id and sess.summary_through_id >= first_id:
+                sess.summary = None
+                sess.summary_through_id = None
+            for r in rows:
+                db.delete(r)
+            db.commit()
+            return True
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
     def get_messages(self, session_id: str, limit: int = 100) -> list[Message]:
         """Nachrichten einer Session"""
         db = self.get_session()

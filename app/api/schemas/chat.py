@@ -55,6 +55,8 @@ class ChatMessage(BaseModel):
     knowledge_ids: list[Any] | None = None
     attachment_ids: list[Any] = []
     model: str | None = None
+    # Letztes Frage-Antwort-Paar der Session ersetzen ("Neu erzeugen")
+    regenerate: bool = False
 
 
 class StopRequest(BaseModel):

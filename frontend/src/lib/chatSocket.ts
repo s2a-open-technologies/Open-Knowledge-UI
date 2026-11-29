@@ -32,6 +32,8 @@ export interface ChatRequest {
   knowledge_ids: number[] | null;
   attachment_ids: string[];
   model?: string;
+  /** Letztes Frage-Antwort-Paar der Session ersetzen */
+  regenerate?: boolean;
 }
 
 /** Wie eine Antwort endete: fertig, mit Fehler oder abgebrochen (Stopp oder Verbindung weg). */

@@ -309,13 +309,13 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                     aria-checked={pref === value}
                     onClick={() => setPref(value)}
                     className={cn(
-                      "flex flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-xs transition-colors",
+                      "flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11px] transition-colors",
                       pref === value
                         ? "bg-brand font-medium text-brand-text"
                         : "text-foreground hover:bg-side-field",
                     )}
                   >
-                    <Icon className="size-4" />
+                    <Icon className="size-3.5" />
                     {label}
                   </button>
                 ))}

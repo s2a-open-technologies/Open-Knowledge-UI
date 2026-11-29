@@ -14,6 +14,8 @@ export interface LiveMessage {
   attachments?: string[];
   // Hinweis, solange die Antwort auf einen Anhang wartet
   waiting?: string;
+  // Fehlertext, wenn die Antwort fehlgeschlagen ist oder abgebrochen wurde (dann gibt es "Erneut versuchen")
+  failed?: string;
 }
 
 /** Wendet ein Stream-Ereignis auf die Assistenten-Nachricht an, ohne sie zu mutieren. */

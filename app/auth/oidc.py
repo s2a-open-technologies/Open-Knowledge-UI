@@ -168,7 +168,19 @@ def finish_login(cfg: dict, base_url: str, session, args: dict) -> dict:
             f"Token-Endpoint nicht erreichbar: {type(e).__name__}"
         ) from None
     if resp.status_code != 200:
-        raise OidcError(f"Token-Endpoint: HTTP {resp.status_code}")
+        # Standardfelder der Fehlerantwort (RFC 6749) mitlogen; sie enthalten keine Geheimnisse
+        detail = ""
+        try:
+            body = resp.json()
+            if isinstance(body, dict):
+                detail = " ".join(
+                    str(body[k])[:200] for k in ("error", "error_description") if body.get(k)
+                )
+        except ValueError:
+            pass
+        raise OidcError(
+            f"Token-Endpoint: HTTP {resp.status_code}" + (f" ({detail})" if detail else "")
+        )
     id_token = (resp.json() or {}).get("id_token")
     if not id_token:
         raise OidcError("Keine ID-Token in der Antwort")

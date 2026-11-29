@@ -21,7 +21,7 @@
 Protokoll auf ``/ws/chat`` (JSON-Frames):
 
 * Client -> Server: ``{"type": "message", "stream_id": "<uuid>", "message": ..., "session_id": ...,
-  "knowledge_ids": [...], "attachment_ids": [...], "model": ...}`` und
+  "knowledge_ids": [...], "attachment_ids": [...], "model": ..., "regenerate": bool}`` und
   ``{"type": "stop", "stream_id": "<uuid>"}``.
 * Server -> Client: ``{"type": "ready"}``, dann die Events des Chat-Kerns (``token``, ``reasoning``,
   ``tool_start``, ... ``done``/``error``, siehe ``app/chat/service.py``) und bei Abbruch

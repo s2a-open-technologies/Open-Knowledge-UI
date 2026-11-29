@@ -630,3 +630,43 @@ def test_oidc_never_links_an_existing_account_by_name_only(app, db, idp):
     user = s.query(User).filter_by(username="carol").first()
     assert user.id == first_id and user.external_id == "u-1"  # nicht umgebogen
     s.close()
+
+
+def test_oidc_and_ldap_settings_are_encrypted_in_the_database(app, db, idp):
+    from sqlalchemy import text
+
+    from app.core import crypto
+
+    enable_oidc(app, idp)
+    client_for(app, ADMIN).put(
+        "/api/admin/auth", json={"ldap": {"bind_password": "geheim-ldap"}}
+    )
+    with db.engine.connect() as conn:
+        raw = dict(
+            conn.execute(
+                text("SELECT key, value FROM settings WHERE key IN ('AUTH_OIDC', 'AUTH_LDAP')")
+            ).all()
+        )
+    for key in ("AUTH_OIDC", "AUTH_LDAP"):
+        assert crypto.is_encrypted(raw[key])
+    assert "s3cret" not in raw["AUTH_OIDC"] and "geheim-ldap" not in raw["AUTH_LDAP"]
+    cfg = auth_external.load_config()
+    assert cfg["oidc"]["client_secret"] == "s3cret"
+    assert cfg["ldap"]["bind_password"] == "geheim-ldap"
+
+
+def test_plaintext_oidc_settings_from_older_versions_are_encrypted_on_start(db):
+    from sqlalchemy import text
+
+    from app.core import crypto
+    from app.core.settings_service import SettingsService
+
+    block = json.dumps({"enabled": False, "client_id": "rag", "client_secret": "alt"})
+    with db.engine.begin() as conn:
+        conn.execute(text("UPDATE settings SET value = :v WHERE key = 'AUTH_OIDC'"), {"v": block})
+    assert auth_external.load_config()["oidc"]["client_secret"] == "alt"  # Altbestand bleibt lesbar
+    crypto.encrypt_existing(db.engine, SettingsService.encrypted_keys())
+    with db.engine.connect() as conn:
+        raw = conn.execute(text("SELECT value FROM settings WHERE key = 'AUTH_OIDC'")).scalar()
+    assert crypto.is_encrypted(raw)
+    assert auth_external.load_config()["oidc"]["client_secret"] == "alt"

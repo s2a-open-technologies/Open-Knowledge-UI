@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   BarChart3,
   ChevronRight,
   Check,
@@ -9,6 +10,7 @@ import {
   Globe,
   List,
   Loader2,
+  RotateCcw,
   Search,
   Table,
   Wrench,
@@ -67,6 +69,8 @@ interface MessageProps {
   dimmed?: boolean;
   attachments?: string[];
   waiting?: string;
+  failed?: string;
+  onRetry?: () => void;
 }
 
 export interface SourceInfo {
@@ -124,7 +128,7 @@ function SourcesBlock({
   active: number | null;
 }) {
   return (
-    <Collapsible open={open} onOpenChange={onOpenChange} className="mt-3 rounded-lg border border-border-base bg-surface-muted/60">
+    <Collapsible open={open} onOpenChange={onOpenChange} className="mt-3 rounded-lg border border-border-base bg-surface">
       <CollapsibleTrigger className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-muted-foreground">
         <ChevronRight className="size-3.5 transition-transform data-[state=open]:rotate-90" />
         Quellen ({sources.length})
@@ -192,20 +196,31 @@ function splitThink(content: string): { reasoning: string; body: string } {
 }
 
 function ReasoningBlock({ text }: { text: string }) {
-  const clean = text
+  // Absaetze des Modells bleiben erhalten; darin steht jeder Satz in einer eigenen Zeile
+  // (Satzende vor Grossbuchstaben; "3.5" und "z. B." bleiben heil)
+  const paragraphs = text
     .replace(/\r\n/g, "\n")
-    .replace(/\n{2,}/g, "\n")
-    .replace(/^\n+|\n+$/g, "");
+    .split(/\n{2,}/)
+    .map((p) =>
+      p
+        .replace(/([a-zäöüß)"”][.!?])[ \t]*(?=[A-ZÄÖÜ])/g, "$1\n")
+        .replace(/^\n+|\n+$/g, ""),
+    )
+    .filter(Boolean);
   return (
-    <Collapsible className="mb-2 rounded-lg border border-border-base bg-surface-muted/60">
-      <CollapsibleTrigger className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-muted-foreground">
+    <Collapsible className="mb-2">
+      <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-lg py-2 text-xs font-medium text-muted-foreground outline-none focus-visible:outline-none focus-visible:ring-0">
         <ChevronRight className="size-3.5 transition-transform data-[state=open]:rotate-90" />
         Denken
       </CollapsibleTrigger>
-      <CollapsibleContent>
-        <pre className="mx-2 mb-2 whitespace-pre-wrap rounded bg-background p-3 text-xs text-foreground">
-          {clean}
-        </pre>
+      <CollapsibleContent className="pb-3 pl-5">
+        <div className="space-y-2 font-sans text-xs leading-relaxed text-foreground">
+          {paragraphs.map((p, i) => (
+            <p key={i} className="whitespace-pre-wrap">
+              {p}
+            </p>
+          ))}
+        </div>
       </CollapsibleContent>
     </Collapsible>
   );
@@ -225,6 +240,25 @@ function ToolIndicator({ tool }: { tool: ToolCall }) {
     >
       {running ? meta.icon : <Check className="size-4" />}
       {meta.label} {running ? "läuft…" : "abgeschlossen"}
+    </div>
+  );
+}
+
+function RetryBar({ error, onRetry }: { error: string; onRetry?: () => void }) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      <AlertCircle className="size-4 shrink-0 text-destructive" />
+      <span>{error === "abgebrochen" ? "Antwort abgebrochen." : `Die Antwort ist fehlgeschlagen: ${error}`}</span>
+      {onRetry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-1 text-xs font-medium text-white hover:bg-primary/90"
+        >
+          <RotateCcw className="size-3.5" />
+          Erneut versuchen
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -263,6 +297,8 @@ export function Message({
   dimmed,
   attachments,
   waiting,
+  failed,
+  onRetry,
 }: MessageProps) {
   const [resultsOpen, setResultsOpen] = useState(false);
   const uid = useId();
@@ -373,8 +409,22 @@ export function Message({
       ) : null}
 
       {role === "assistant" && parsed.body && !streaming ? (
-        <CopyAnswer text={parsed.body} />
+        <div className="flex flex-wrap items-center gap-1">
+          <CopyAnswer text={parsed.body} />
+          {onRetry && !failed ? (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-2 inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-hover"
+            >
+              <RotateCcw className="size-3.5" />
+              Neu erzeugen
+            </button>
+          ) : null}
+        </div>
       ) : null}
+
+      {role === "assistant" && failed && !streaming ? <RetryBar error={failed} onRetry={onRetry} /> : null}
     </div>
   );
 }

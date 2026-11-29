@@ -43,6 +43,9 @@ class SettingsService:
         "APP_PASSWORD_HASH",
         "SECRET_KEY",
         "PII_FILTER_API_KEY",
+        # JSON mit Client-Secret (OIDC) bzw. Bind-Passwort (LDAP); als Ganzes verschluesselt
+        "AUTH_OIDC",
+        "AUTH_LDAP",
     }
 
     # Nur aus Umgebung/Standard gelesen, nie aus der Datenbank: ein alter Datenbankwert

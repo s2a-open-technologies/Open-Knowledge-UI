@@ -149,6 +149,9 @@ def prepare_chat(user: dict, payload: dict) -> ChatContext:
         if not sess:
             raise ChatError("Ungültige Session")
         created = False
+        # "Neu erzeugen": das letzte Paar entfernen, die Frage laeuft danach wie eine neue
+        if payload.get("regenerate") and not db.drop_last_exchange(session_id):
+            raise ChatError("Es gibt keine Antwort zum Neuerzeugen")
     else:
         sess = db.create_session(user_id=user["id"])
         session_id, created = sess.id, True

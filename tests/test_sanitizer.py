@@ -462,3 +462,11 @@ def test_chat_without_a_configured_filter_is_not_blocked_by_the_filter_logic(
     assert (
         agent.inputs[0]["messages"][-1]["content"] == "Hallo Max Mustermann"
     )  # ohne Filter unveraendert
+
+
+def test_pii_active_follows_url_and_switch(db, sanitizer):
+    assert web_access.pii_active() is False  # nichts eingerichtet
+    set_settings(db, PII_FILTER_URL=sanitizer, PII_FILTER_ENABLED="true")
+    assert web_access.pii_active() is True
+    set_settings(db, PII_FILTER_ENABLED="false")
+    assert web_access.pii_active() is False

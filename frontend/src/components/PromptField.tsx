@@ -44,12 +44,12 @@ export function PromptField({ id, label, value, onChange, action, rows = 8 }: Pr
           rows={rows}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="font-mono text-xs"
+          className="bg-background font-mono text-xs"
         />
       ) : (
         <div
           id={id}
-          className="max-h-72 overflow-y-auto rounded-2xl border border-border-base bg-surface px-4 py-3 text-sm"
+          className="max-h-72 overflow-y-auto rounded-2xl border border-border-base bg-background px-4 py-3 text-sm"
         >
           {value.trim() ? (
             <Markdown content={value} />

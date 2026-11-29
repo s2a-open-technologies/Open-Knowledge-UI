@@ -176,6 +176,9 @@ def models_list(user: CurrentUser, visible: str | None = None, refresh: str | No
     # ``knowledge_locked`` bekommen auch Admins, sonst sehen sie es als normale, abwaehlbare Auswahl.
     from app.knowledge.service import list_knowledge
 
+    from app.agent.tools.web_access import web_search_available
+
+    web_ready = web_search_available()
     names = {k["id"]: k["name"] for k in list_knowledge()}
     for m in result["models"]:
         cfg = m.get("config")
@@ -184,6 +187,8 @@ def models_list(user: CurrentUser, visible: str | None = None, refresh: str | No
         m["knowledge_locked"] = bool(ids) and not (cfg or {}).get("allow_extra_knowledge", True)
         m["knowledge_base"] = [{"id": i, "name": names[i]} for i in ids if i in names]
         m["vision"] = bool((cfg or {}).get("vision"))
+        # Wirksame Websuche (am Modell zugeschaltet und betriebsbereit): Globus im Chat
+        m["web_search"] = bool((cfg or {}).get("web_search")) and web_ready
         if not is_admin:
             # Prompts, Parameter und Knowledge-Zuordnung sind Admin-Sache
             m.pop("config", None)

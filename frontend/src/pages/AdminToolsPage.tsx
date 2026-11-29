@@ -138,8 +138,8 @@ export function AdminToolsPage() {
           title="Spracheingabe"
           hint="Speech-to-Text für den Mikrofon-Knopf im Chat. Parakeet schreibt live ins Feld; Whisper und jeder andere OpenAI-kompatible Dienst (vLLM, speaches, OpenAI, Groq …) funktionieren über Aufnehmen & senden."
           badge={
-            <Badge variant={data.stt.base_url ? "secondary" : "outline"}>
-              {data.stt.base_url ? "eingerichtet" : "nicht eingerichtet"}
+            <Badge variant={data.stt.base_url && data.stt.enabled ? "secondary" : "outline"}>
+              {data.stt.base_url && data.stt.enabled ? "aktiv" : "aus"}
             </Badge>
           }
           onTest={() => void test("stt")}

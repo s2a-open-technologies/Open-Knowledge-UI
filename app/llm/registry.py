@@ -244,7 +244,11 @@ def list_models(force: bool = False) -> dict:
                 }
             )
 
-    from app.agent.tools.web_access import web_search_available, web_search_masked
+    from app.agent.tools.web_access import (
+        pii_active,
+        web_search_available,
+        web_search_masked,
+    )
     from app.llm.factory import global_chat_defaults
 
     return {
@@ -259,6 +263,8 @@ def list_models(force: bool = False) -> dict:
         "web_search_available": web_search_available(),
         # maskiert der PII-Filter die Suchanfragen? (sonst Warnhinweis im Konfig-Dialog)
         "web_search_masked": web_search_masked(),
+        # Anzeige im Chat: ist der PII-Filter aktiv?
+        "pii_active": pii_active(),
     }
 
 

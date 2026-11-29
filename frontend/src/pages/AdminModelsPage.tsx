@@ -207,7 +207,7 @@ export function AdminModelsPage() {
           </p>
         ) : (
           groups.map(([connection, models]) => (
-            <section key={connection} className="space-y-2">
+            <section key={connection} className="space-y-1.5">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
                 {connection}
               </h2>
@@ -216,16 +216,16 @@ export function AdminModelsPage() {
                   {models.map((m) => (
                     <div
                       key={m.ref}
-                      className="flex flex-wrap items-center gap-3 border-b border-border-base px-4 py-3 transition-colors last:border-0 hover:bg-hover/40"
+                      className="flex items-center gap-2 border-b border-border-base px-3 py-1.5 transition-colors last:border-0 hover:bg-hover/40"
                     >
-                      <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
                         <p className="truncate text-sm font-medium">{m.name}</p>
                         {m.is_clone || m.name !== m.model_id ? (
-                          <p className="truncate text-xs text-muted-foreground">
+                          <span className="hidden min-w-0 truncate text-xs text-muted-foreground lg:inline">
                             {m.is_clone ? "Basis" : "Original"}: {m.model_id}
-                          </p>
+                          </span>
                         ) : null}
-                        <div className="mt-1 flex flex-wrap gap-1">
+                        <div className="flex shrink-0 items-center gap-1 [&>*]:px-1.5 [&>*]:py-0 [&>*]:text-[10px]">
                           {m.is_clone ? <Badge variant="secondary">Klon</Badge> : null}
                           {m.customized ? <Badge variant="outline">angepasst</Badge> : null}
                           {m.config?.knowledge_ids?.length ? (

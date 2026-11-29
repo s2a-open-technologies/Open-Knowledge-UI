@@ -218,3 +218,31 @@ def test_sockets_need_a_login_and_the_same_origin(app, db):
             "/ws/chat", headers={"origin": "https://boese.example.net"}
         ) as ws:
             ws.receive_json()
+
+
+def test_regenerate_replaces_the_last_exchange(app, db, model, monkeypatch):
+    from app.chat import service
+
+    monkeypatch.setattr(service, "get_agent", lambda resolved, tools: QuickAgent())
+    alice = add_user(db, "alice", "user")
+    sess = db.create_session(user_id=alice["id"])
+    db.save_message(sess.id, "user", "Alt")
+    db.save_message(sess.id, "assistant", "Alte Antwort")
+    db.save_message(sess.id, "user", "Frage")
+    db.save_message(sess.id, "assistant", "Schlechte Antwort")
+    events = chat_ws(
+        client_for(app, alice), message="Frage", model=model["ref"], session_id=sess.id, regenerate=True
+    )
+    assert events[-1]["done"] is True
+    assert [m.content for m in db.get_messages(sess.id)] == ["Alt", "Alte Antwort", "Frage", "Fertig"]
+
+
+def test_regenerate_without_an_answer_is_an_error_and_changes_nothing(app, db, model):
+    alice = add_user(db, "alice", "user")
+    sess = db.create_session(user_id=alice["id"])
+    db.save_message(sess.id, "user", "Frage")
+    events = chat_ws(
+        client_for(app, alice), message="Frage", model=model["ref"], session_id=sess.id, regenerate=True
+    )
+    assert "Neuerzeugen" in events[-1]["error"]
+    assert [m.content for m in db.get_messages(sess.id)] == ["Frage"]

@@ -141,6 +141,7 @@ export function ChatPage() {
 
   const [models, setModels] = useState<ModelEntry[]>([]);
   const [defaultModel, setDefaultModel] = useState("");
+  const [piiActive, setPiiActive] = useState(false);
   const [chosenModel, setChosenModel] = useState<string>(readChosenModel);
   // Gewähltes Modell, sonst Standardmodell. Bewusst kein Fallback auf ein
   // beliebiges Modell: Daten sollen nicht unbemerkt an einen anderen Endpunkt gehen.
@@ -200,6 +201,7 @@ export function ChatPage() {
         .then((res) => {
           setModels(res.models);
           setDefaultModel(res.default);
+          setPiiActive(Boolean(res.pii_active));
           // Neuer Standard des Admins gewinnt gegen eine früher gespeicherte Auswahl.
           const next = reconcileChosenModel(
             readChosenModel(),
@@ -336,7 +338,7 @@ export function ChatPage() {
       }
       if (event.error) {
         toast.error(`Fehler: ${event.error}`);
-        updateLastAssistant(setMessages, (last) => ({ ...last, streaming: false, content: "" }));
+        updateLastAssistant(setMessages, (last) => ({ ...last, streaming: false, content: "", failed: event.error }));
         return;
       }
 
@@ -347,7 +349,7 @@ export function ChatPage() {
   );
 
   const sendMessage = useCallback(
-    async (message: string) => {
+    async (message: string, regenerate = false) => {
       const controller = new AbortController();
       abortRef.current = controller;
       setStreaming(true);
@@ -395,6 +397,7 @@ export function ChatPage() {
             knowledge_ids: selectedKnowledge,
             attachment_ids: imageIds,
             model: selectedModel || undefined,
+            regenerate: regenerate || undefined,
           },
           (event) => {
             if (event.done && event.session_id) {
@@ -411,14 +414,26 @@ export function ChatPage() {
             ...last,
             streaming: false,
             content: last.content || "*Antwort abgebrochen.*",
+            failed: "abgebrochen",
           }));
         } else {
           toast.error(errorMessage(e));
+          updateLastAssistant(setMessages, (last) => ({
+            ...last,
+            streaming: false,
+            waiting: undefined,
+            failed: errorMessage(e),
+          }));
         }
       } finally {
         setStreaming(false);
         abortRef.current = null;
-        updateLastAssistant(setMessages, (last) => ({ ...last, streaming: false }));
+        updateLastAssistant(setMessages, (last) => ({
+          ...last,
+          streaming: false,
+          // Leere Antwort ohne Fehlermeldung (Modell "haengt" oder liefert nichts): auch erneut versuchbar
+          failed: last.failed ?? (last.content.trim() || last.toolResults?.length ? undefined : "Das Modell hat nichts geantwortet."),
+        }));
         textareaRef.current?.focus();
       }
     },
@@ -435,6 +450,18 @@ export function ChatPage() {
     ],
   );
 
+  // Letzte Antwort fehlgeschlagen oder neu gewuenscht: Antwort und Frage entfernen und die Frage erneut senden
+  // (der Server speichert vor "done" nichts; eine gespeicherte Antwort ersetzt er mit regenerate)
+  const retry = useCallback(() => {
+    if (streaming) return;
+    const last = messages[messages.length - 1];
+    const question = messages[messages.length - 2];
+    if (last?.role !== "assistant" || question?.role !== "user") return;
+    setMessages((prev) => prev.slice(0, -2));
+    // Gescheiterte Antworten sind nie gespeichert; eine fertige Antwort ersetzt der Server
+    void sendMessage(question.content, !last.failed);
+  }, [messages, streaming, sendMessage]);
+
   const submit = () => {
     const message = input.trim();
     if (!message) return;
@@ -443,15 +470,26 @@ export function ChatPage() {
   };
 
   const [sttConfig, setSttConfig] = useState<{ available: boolean; mode: SttMode; enabled: boolean }>({
-    available: true,
+    // Bis die Einstellung geladen ist, bleibt der Mikrofon-Knopf aus (kein Aufblitzen)
+    available: false,
     mode: "stream",
-    enabled: true,
+    enabled: false,
   });
+  // Auch nach Änderungen im Admin-Dialog (die Seite bleibt dahinter gemountet) und bei Fokus neu laden
   useEffect(() => {
-    api
-      .get<{ available: boolean; mode: SttMode; enabled: boolean }>("/api/stt/config")
-      .then(setSttConfig)
-      .catch(() => undefined);
+    const load = () => {
+      api
+        .get<{ available: boolean; mode: SttMode; enabled: boolean }>("/api/stt/config")
+        .then(setSttConfig)
+        .catch(() => undefined);
+    };
+    load();
+    window.addEventListener(MODELS_CHANGED, load);
+    window.addEventListener("focus", load);
+    return () => {
+      window.removeEventListener(MODELS_CHANGED, load);
+      window.removeEventListener("focus", load);
+    };
   }, []);
 
   const stt = useStt({
@@ -504,7 +542,9 @@ export function ChatPage() {
       recording={stt.recording}
       transcribing={stt.transcribing}
       onToggleMic={toggleMic}
-      micEnabled={sttConfig.enabled}
+      micEnabled={sttConfig.enabled && sttConfig.available}
+      webSearch={Boolean(activeModel?.web_search)}
+      piiActive={piiActive}
       textareaRef={textareaRef}
     />
   );
@@ -542,6 +582,8 @@ export function ChatPage() {
               streaming={m.streaming}
               attachments={m.attachments}
               waiting={m.waiting}
+              failed={m.failed}
+              onRetry={i === messages.length - 1 && !streaming ? retry : undefined}
             />
           ))}
         </div>

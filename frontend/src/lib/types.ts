@@ -199,6 +199,8 @@ export interface ModelEntry {
   knowledge_base?: { id: number; name: string }[];
   // Versteht Bilder: Bild-Anhänge gehen direkt an das Modell
   vision?: boolean;
+  // Websuche für dieses Modell wirksam (zugeschaltet und betriebsbereit)
+  web_search?: boolean;
 }
 
 export interface ModelsResponse {
@@ -209,6 +211,8 @@ export interface ModelsResponse {
   web_search_available?: boolean;
   // true: der PII-Filter maskiert Suchanfragen; false: sie gehen unmaskiert raus (Warnhinweis)
   web_search_masked?: boolean;
+  // PII-Filter aktiv (Anzeige im Chat)
+  pii_active?: boolean;
   // Compaction-Einstellungen (Prozentwerte) für die Budget-Anzeige im Modell-Dialog
   compaction?: { enabled: boolean; headroom_percent: number; keep_percent: number; output_reserve_percent: number };
   // Standardwerte, die gelten, wenn ein Modell einen Parameter leer lässt

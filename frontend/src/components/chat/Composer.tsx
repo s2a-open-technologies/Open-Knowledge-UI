@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, FileText, Loader2, Mic, Paperclip, Square, TriangleAlert, X } from "lucide-react";
+import { ArrowUp, FileText, Globe, ShieldCheck, Loader2, Mic, Paperclip, Square, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { KnowledgePicker } from "@/components/chat/KnowledgePicker";
@@ -32,6 +32,10 @@ interface ComposerProps {
   onToggleMic: () => void;
   /** Admin-Schalter "Spracheingabe": aus = kein Mikrofon-Knopf. */
   micEnabled?: boolean;
+  /** Websuche für das gewählte Modell aktiv: grüner Globus. */
+  webSearch?: boolean;
+  /** PII-Filter aktiv: kleines grünes "PII". */
+  piiActive?: boolean;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   placeholder?: string;
   // Eigene Nachrichten dieser Unterhaltung, älteste zuerst (Pfeil hoch holt sie zurück).
@@ -116,6 +120,8 @@ export function Composer({
   transcribing = false,
   onToggleMic,
   micEnabled = true,
+  webSearch = false,
+  piiActive = false,
   textareaRef,
   placeholder = "Frag etwas zu deinem Wissen…",
   history = [],
@@ -284,6 +290,28 @@ export function Composer({
         ) : null}
 
         <div className="ml-auto flex items-center gap-1">
+          {webSearch || piiActive ? (
+            <span className="flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
+              {webSearch ? (
+                <span
+                  className="flex size-6 items-center justify-center"
+                  title="Websuche aktiv: Das Modell darf im Internet recherchieren"
+                  aria-label="Websuche aktiv"
+                >
+                  <Globe className="size-4" />
+                </span>
+              ) : null}
+              {piiActive ? (
+                <span
+                  className="flex size-6 items-center justify-center"
+                  title="PII-Filter aktiv: Personenbezogene Angaben werden vor dem Modell maskiert"
+                  aria-label="PII-Filter aktiv"
+                >
+                  <ShieldCheck className="size-4" />
+                </span>
+              ) : null}
+            </span>
+          ) : null}
           {micEnabled ? (
             <Button
               type="button"

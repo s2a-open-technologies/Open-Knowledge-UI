@@ -269,8 +269,8 @@ export function AdminAuthPage() {
                 <Input value={oidc.groups_claim} onChange={(e) => setO("groups_claim", e.target.value)} />
               </Field>
             </div>
-            <div className="flex flex-wrap items-center gap-2 rounded-md bg-surface-muted p-3 text-xs text-white">
-              <Badge variant="secondary">Rückruf-Adresse</Badge>
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-input bg-field p-3 text-xs text-foreground">
+              <Badge>Rückruf-Adresse</Badge>
               <code className="break-all">{data.redirect_uri}</code>
               <Button
                 variant="ghost"

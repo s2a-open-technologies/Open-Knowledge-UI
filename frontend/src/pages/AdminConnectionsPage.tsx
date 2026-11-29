@@ -93,31 +93,33 @@ export function AdminConnectionsPage() {
         ) : items.length === 0 ? (
           <p className="text-muted-foreground">Noch keine Connections.</p>
         ) : (
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-2 2xl:grid-cols-3">
-            {items.map((c) => (
-              <Card key={c.id}>
-                <CardContent className="flex items-center gap-2.5 p-3">
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-muted text-white">
-                    <Plug className="size-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
-                      <span className="truncate">{c.name}</span>
-                      {c.kind !== "llm" ? (
-                        <span className="shrink-0 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-white">
-                          {c.kind === "tei" ? "TEI" : "Infinity"}
-                        </span>
-                      ) : null}
-                      <KeyRound
-                        className={`size-3 shrink-0 ${c.has_key ? "text-muted-foreground" : "text-muted-foreground/40"}`}
-                        aria-label={c.has_key ? "API-Key gesetzt" : "Kein API-Key"}
-                      >
-                        <title>{c.has_key ? "API-Key gesetzt" : "Kein API-Key"}</title>
-                      </KeyRound>
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground" title={c.base_url}>
+          <Card>
+            <CardContent className="p-0">
+              {items.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-center gap-2 border-b border-border-base px-3 py-1.5 transition-colors last:border-0 hover:bg-hover/40"
+                >
+                  <Plug className="size-4 shrink-0 text-muted-foreground" />
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <p className="truncate text-sm font-medium">{c.name}</p>
+                    {c.kind !== "llm" ? (
+                      <span className="shrink-0 rounded bg-surface-muted px-1.5 py-0 text-[10px] font-medium text-white">
+                        {c.kind === "tei" ? "TEI" : "Infinity"}
+                      </span>
+                    ) : null}
+                    <KeyRound
+                      className={`size-3 shrink-0 ${c.has_key ? "text-muted-foreground" : "text-muted-foreground/40"}`}
+                      aria-label={c.has_key ? "API-Key gesetzt" : "Kein API-Key"}
+                    >
+                      <title>{c.has_key ? "API-Key gesetzt" : "Kein API-Key"}</title>
+                    </KeyRound>
+                    <span
+                      className="hidden min-w-0 truncate text-xs text-muted-foreground md:inline"
+                      title={c.base_url}
+                    >
                       {c.base_url}
-                    </p>
+                    </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-0.5">
                     <Switch
@@ -145,10 +147,10 @@ export function AdminConnectionsPage() {
                       <Trash2 className="size-4" />
                     </Button>
                   </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
         )}
       </div>
 

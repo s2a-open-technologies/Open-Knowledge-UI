@@ -75,6 +75,11 @@ def _masking_active(cfg: dict) -> bool:
     return bool(cfg["pii_url"] and cfg["pii_enabled"])
 
 
+def pii_active() -> bool:
+    """Maskiert der PII-Filter den Chat? (eingerichtet und eingeschaltet)"""
+    return _masking_active(_settings())
+
+
 def web_search_available() -> bool:
     """SearXNG ist eingerichtet und die Suche ist maskiert oder ausdruecklich unmaskiert erlaubt."""
     cfg = _settings()
