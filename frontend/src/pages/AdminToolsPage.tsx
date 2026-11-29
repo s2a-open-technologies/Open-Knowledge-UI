@@ -9,13 +9,14 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SettingRow } from "@/components/SettingsSection";
 import { Switch } from "@/components/ui/switch";
 import { CompactionCard } from "@/components/CompactionCard";
 import { ToolWorkerCard } from "@/components/ToolWorkerCard";
 import { api, errorMessage } from "@/lib/api";
 
 interface ToolsOverview {
-  stt: { base_url: string; model: string; mode: string; has_key: boolean };
+  stt: { base_url: string; model: string; mode: string; enabled: boolean; has_key: boolean };
   search: { url: string; categories: string; allow_unmasked: boolean };
   pii: { url: string; enabled: boolean; has_key: boolean; timeout_s?: number; max_chars?: number };
   web_search_available: boolean;
@@ -66,7 +67,7 @@ function ToolCard({
 
 export function AdminToolsPage() {
   const [data, setData] = useState<ToolsOverview | null>(null);
-  const [stt, setStt] = useState({ base_url: "", model: "", mode: "auto", api_key: "" });
+  const [stt, setStt] = useState({ base_url: "", model: "", mode: "auto", enabled: true, api_key: "" });
   const [search, setSearch] = useState({ url: "", categories: "general", allow_unmasked: false });
   const [pii, setPii] = useState({ url: "", enabled: true, api_key: "", timeout_s: 10, max_chars: 12000 });
   const [testing, setTesting] = useState<Kind | null>(null);
@@ -74,7 +75,7 @@ export function AdminToolsPage() {
 
   const apply = (d: ToolsOverview) => {
     setData(d);
-    setStt({ base_url: d.stt.base_url, model: d.stt.model, mode: d.stt.mode || "auto", api_key: "" });
+    setStt({ base_url: d.stt.base_url, model: d.stt.model, mode: d.stt.mode || "auto", enabled: d.stt.enabled ?? true, api_key: "" });
     setSearch({ url: d.search.url, categories: d.search.categories, allow_unmasked: d.search.allow_unmasked });
     setPii({ url: d.pii.url, enabled: d.pii.enabled, api_key: "", timeout_s: d.pii.timeout_s ?? 10, max_chars: d.pii.max_chars ?? 12000 });
   };
@@ -144,6 +145,12 @@ export function AdminToolsPage() {
           onTest={() => void test("stt")}
           testing={testing === "stt"}
         >
+          <SettingRow label="Spracheingabe anbieten" hint={<>Aus: Der Mikrofon-Knopf verschwindet im Chat, der Server nimmt keine Aufnahmen mehr an.</>} className="sm:col-span-2">
+            <Switch
+              checked={stt.enabled}
+              onCheckedChange={(v) => setStt({ ...stt, enabled: v })}
+            />
+          </SettingRow>
           <Field label="Adresse (Base-URL)">
             <Input
               value={stt.base_url}
@@ -216,18 +223,12 @@ export function AdminToolsPage() {
               placeholder={data.pii.has_key ? "••••••••" : "optional"}
             />
           </Field>
-          <div className="flex items-center justify-between rounded-lg border border-border-base px-3 py-2 sm:col-span-2">
-            <div>
-              <Label className="text-sm">PII-Filter verwenden</Label>
-              <p className="text-xs text-muted-foreground">
-                Aus: Nachrichten gehen ungefiltert ans Modell; die Websuche braucht dann die Freigabe „Auch ohne PII-Filter erlauben“.
-              </p>
-            </div>
+          <SettingRow label="PII-Filter verwenden" hint={<>Aus: Nachrichten gehen ungefiltert ans Modell; die Websuche braucht dann die Freigabe „Auch ohne PII-Filter erlauben“.</>} className="sm:col-span-2">
             <Switch
               checked={pii.enabled}
               onCheckedChange={(v) => setPii({ ...pii, enabled: v })}
             />
-          </div>
+          </SettingRow>
           <div className="space-y-1">
             <Label className="text-xs">Zeitlimit (Sekunden)</Label>
             <Input
@@ -265,7 +266,7 @@ export function AdminToolsPage() {
                 maskierten Text und, für das Zurückübersetzen der Antwort, einem Mapping. Optional kommt der Key als
                 <code> Authorization: Bearer …</code>.
               </p>
-              <pre className="overflow-x-auto rounded bg-surface-muted p-2">{`Anfrage:  {"text": "Schreibe Max Mustermann"}
+              <pre className="overflow-x-auto rounded bg-surface-muted p-2 text-white">{`Anfrage:  {"text": "Schreibe Max Mustermann"}
 Antwort:  {"filtered": "Schreibe [NAME_1]",
            "mapping": {"[NAME_1]": "Max Mustermann"}}`}</pre>
               <p>

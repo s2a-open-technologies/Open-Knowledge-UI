@@ -386,7 +386,7 @@ export function ExternalSourceDialog({
                     <Label className="text-sm">Admins ohne Filter</Label>
                     <Switch checked={access.admins_unfiltered} onCheckedChange={(v) => setAccess({ ...access, admins_unfiltered: v })} />
                   </div>
-                  <div className="space-y-2 rounded-lg bg-surface-muted p-3">
+                  <div className="space-y-2 rounded-lg bg-surface-muted p-3 text-white">
                     <p className="text-xs font-medium">Filter testen (ohne zu speichern)</p>
                     <div className="grid gap-2 sm:grid-cols-3">
                       <Input value={probe.username} onChange={(e) => setProbe({ ...probe, username: e.target.value })} placeholder="Benutzername" />
@@ -415,7 +415,7 @@ export function ExternalSourceDialog({
               Verbindung testen
             </Button>
             {facts ? (
-              <div className="space-y-1 rounded-lg bg-surface-muted p-3 text-xs">
+              <div className="space-y-1 rounded-lg bg-surface-muted p-3 text-xs text-white">
                 <p>Erreichbar. Collections: {facts.collections.join(", ") || "keine"}</p>
                 {facts.points !== undefined ? (
                   <>

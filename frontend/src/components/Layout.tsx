@@ -1,14 +1,23 @@
 import { useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
+  Archive,
+  ArchiveRestore,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
   FolderOpen,
+  KeyRound,
   Library,
   LogOut,
   Menu,
+  Monitor,
+  Moon,
+  MessageSquare,
   NotebookText,
-  Sparkles,
-  SquarePen,
+  Plus,
   ShieldCheck,
+  Sun,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -16,7 +25,15 @@ import { Button } from "@/components/ui/button";
 import { AccountDialog } from "@/components/AccountDialog";
 import { AdminDialog, type AdminTab } from "@/components/AdminDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useTheme } from "@/context/ThemeContext";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -44,9 +61,34 @@ const itemClass = (active: boolean) =>
       : "text-foreground hover:bg-hover",
   );
 
+// Der Server liefert UTC ohne Zeitzone; fuer "Heute"/"Gestern" in Ortszeit lesen.
+function sessionDay(iso: string | null): number {
+  if (!iso) return 0;
+  const d = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+function groupSessions(list: ChatSession[]): { label: string; items: ChatSession[] }[] {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const day = 24 * 3600 * 1000;
+  const groups: { label: string; items: ChatSession[] }[] = [
+    { label: "Heute", items: [] },
+    { label: "Gestern", items: [] },
+    { label: "Älter", items: [] },
+  ];
+  for (const s of list) {
+    const t = sessionDay(s.updated_at);
+    groups[t >= today ? 0 : t >= today - day ? 1 : 2].items.push(s);
+  }
+  return groups.filter((g) => g.items.length > 0);
+}
+
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { logout, user, hasRole } = useAuth();
-  const { sessions, remove } = useSessions();
+  const { pref, setPref } = useTheme();
+  const { sessions, archived, remove, setArchived } = useSessions();
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const [deleteTarget, setDeleteTarget] = useState<ChatSession | null>(null);
@@ -54,6 +96,18 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminTab, setAdminTab] = useState<AdminTab>("models");
   const version = useVersion();
+
+  const groups = groupSessions(sessions);
+
+  const toggleArchive = async (s: ChatSession, value: boolean) => {
+    try {
+      await setArchived(s.id, value);
+      if (value && location.pathname === `/c/${s.id}`) navigate("/");
+      toast.success(value ? "Chat archiviert" : "Chat wiederhergestellt");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
@@ -67,27 +121,81 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     }
   };
 
+  const chatRow = (s: ChatSession, inArchive: boolean) => (
+    <NavLink
+      key={s.id}
+      to={`/c/${s.id}`}
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        cn(
+          "group flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors",
+          isActive
+            ? "bg-side-tint font-semibold text-foreground"
+            : "text-foreground hover:bg-side-field",
+          inArchive && !location.pathname.endsWith(s.id) && "text-muted-foreground",
+        )
+      }
+    >
+      <MessageSquare className="size-4 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{s.title || "Neuer Chat"}</span>
+      <span className="flex shrink-0 items-center gap-1.5 opacity-0 transition-opacity group-hover:opacity-100">
+        <button
+          type="button"
+          className="hover:text-foreground"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            void toggleArchive(s, !inArchive);
+          }}
+          aria-label={inArchive ? "Chat wiederherstellen" : "Chat archivieren"}
+          title={inArchive ? "Wiederherstellen" : "Archivieren"}
+        >
+          {inArchive ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
+        </button>
+        <button
+          type="button"
+          className="hover:text-destructive"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDeleteTarget(s);
+          }}
+          aria-label="Chat löschen"
+        >
+          <Trash2 className="size-3.5" />
+        </button>
+      </span>
+    </NavLink>
+  );
+
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 px-4 py-3.5">
-        <Sparkles className="size-5 shrink-0" />
-        <span className="text-sm font-semibold">Open Knowledge UI</span>
+      <div className="border-b border-border-base px-5 pb-4 pt-5 leading-tight">
+        <p className="text-sm text-muted-foreground">Open</p>
+        <p className="text-xl font-semibold">
+          <span className="text-brand">Knowledge</span> UI
+        </p>
       </div>
 
-      <div className="space-y-0.5 px-2">
+      <div className="px-3 py-3">
         <NavLink
           to="/"
           end
           onClick={onNavigate}
-          className={({ isActive }) => itemClass(isActive)}
+          className="flex w-full items-center gap-2 rounded-xl bg-brand px-3.5 py-2.5 text-sm font-semibold text-brand-text shadow-sm transition-opacity hover:opacity-90"
         >
-          <SquarePen className="size-4" />
+          <Plus className="size-4" />
           Neuer Chat
         </NavLink>
+      </div>
+
+      <div className="space-y-0.5 border-y border-border-base px-3 py-3">
         <NavLink
           to="/uploads"
           onClick={onNavigate}
-          className={({ isActive }) => itemClass(isActive)}
+          className={({ isActive }) =>
+            cn(itemClass(isActive), isActive && "bg-side-tint")
+          }
         >
           <FolderOpen className="size-4" />
           Meine Uploads
@@ -95,88 +203,131 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <NavLink
           to="/knowledge"
           onClick={onNavigate}
-          className={({ isActive }) => itemClass(isActive)}
+          className={({ isActive }) =>
+            cn(itemClass(isActive), isActive && "bg-side-tint")
+          }
         >
           <NotebookText className="size-4" />
           Knowledge
         </NavLink>
       </div>
 
-      <p className="px-5 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Chats
+      <p className="px-5 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        Deine Chats
       </p>
-      <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-2">
-        {sessions.length === 0 ? (
-          <p className="px-3 py-4 text-sm text-muted-foreground">
-            Noch keine Chats
-          </p>
-        ) : (
-          sessions.map((s) => (
-            <NavLink
-              key={s.id}
-              to={`/c/${s.id}`}
-              onClick={onNavigate}
-              className={({ isActive }) =>
-                cn(itemClass(isActive), "group justify-between")
-              }
+      <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        {sessions.length === 0 && archived.length === 0 ? (
+          <p className="px-3 py-4 text-sm text-muted-foreground">Noch keine Chats</p>
+        ) : null}
+        {groups.map((g) => (
+          <div key={g.label} className="space-y-0.5 pb-2">
+            <p className="px-3 pb-0.5 pt-1 text-xs text-muted-foreground">{g.label}</p>
+            {g.items.map((s) => chatRow(s, false))}
+          </div>
+        ))}
+        {archived.length > 0 ? (
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => setArchiveOpen((o) => !o)}
+              className="flex w-full items-center gap-1.5 px-3 py-1 text-xs text-muted-foreground hover:text-foreground"
+              aria-expanded={archiveOpen}
             >
-              <span className="truncate">{s.title || "Neuer Chat"}</span>
-              <button
-                type="button"
-                className="shrink-0 opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setDeleteTarget(s);
-                }}
-                aria-label="Chat löschen"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
-            </NavLink>
-          ))
-        )}
+              {archiveOpen ? (
+                <ChevronDown className="size-3.5" />
+              ) : (
+                <ChevronRight className="size-3.5" />
+              )}
+              Archiv ({archived.length})
+            </button>
+            {archiveOpen ? (
+              <div className="space-y-0.5">{archived.map((s) => chatRow(s, true))}</div>
+            ) : null}
+          </div>
+        ) : null}
       </nav>
 
-      <div className="space-y-0.5 border-t border-border-base p-2">
-        {hasRole("admin") ? (
-          <button
-            type="button"
-            onClick={() => setAdminOpen(true)}
-            className={cn(itemClass(false), "w-full text-left")}
-          >
-            <ShieldCheck className="size-4" />
-            Administration
-          </button>
-        ) : null}
-        <NavLink
-          to="/summaries"
-          onClick={onNavigate}
-          className={({ isActive }) => itemClass(isActive)}
-        >
-          <Library className="size-4" />
-          Meine Ablagen
-        </NavLink>
+      <div className="space-y-1 border-t border-border-base p-2">
+        <IngestionBadge />
         {user ? (
-          <button
-            type="button"
-            onClick={() => setAccountOpen(true)}
-            className="w-full truncate rounded-lg px-3 pt-2 text-left text-xs text-muted-foreground hover:text-foreground"
-            title="Mein Konto / Passwort ändern"
-          >
-            {user.display_name} · {user.role}
-            {version ? ` · v${version}` : ""}
-          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left hover:bg-side-field"
+                aria-label="Menü für Konto und Einstellungen"
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand text-sm font-semibold text-brand-text">
+                  {(user.display_name || "?").slice(0, 1).toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1 leading-tight">
+                  <span className="block truncate text-sm font-semibold">{user.display_name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {user.role}
+                    {version ? ` · v${version}` : ""}
+                  </span>
+                </span>
+                <ChevronUp className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="start" className="w-60">
+              <DropdownMenuItem
+                onSelect={() => {
+                  navigate("/summaries");
+                  onNavigate?.();
+                }}
+              >
+                <Library className="size-4" />
+                Meine Ablagen
+              </DropdownMenuItem>
+              {hasRole("admin") ? (
+                <DropdownMenuItem onSelect={() => setAdminOpen(true)}>
+                  <ShieldCheck className="size-4" />
+                  Administration
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem onSelect={() => setAccountOpen(true)}>
+                <KeyRound className="size-4" />
+                Passwort ändern
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                Darstellung
+              </DropdownMenuLabel>
+              <div role="radiogroup" aria-label="Darstellung" className="grid grid-cols-3 gap-1 px-1 pb-1">
+                {(
+                  [
+                    ["light", "Hell", Sun],
+                    ["dark", "Dunkel", Moon],
+                    ["system", "System", Monitor],
+                  ] as const
+                ).map(([value, label, Icon]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={pref === value}
+                    onClick={() => setPref(value)}
+                    className={cn(
+                      "flex flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-xs transition-colors",
+                      pref === value
+                        ? "bg-brand font-medium text-brand-text"
+                        : "text-foreground hover:bg-side-field",
+                    )}
+                  >
+                    <Icon className="size-4" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={logout}>
+                <LogOut className="size-4" />
+                Abmelden
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         ) : null}
-        <div className="flex items-center gap-1 pt-1">
-          <ThemeToggle />
-          <Button variant="ghost" size="icon" title="Abmelden" onClick={logout}>
-            <LogOut className="size-5" />
-          </Button>
-          <div className="ml-auto">
-            <IngestionBadge />
-          </div>
-        </div>
       </div>
 
       <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} />

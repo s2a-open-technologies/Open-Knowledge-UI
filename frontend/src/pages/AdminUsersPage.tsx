@@ -140,7 +140,7 @@ function UserDialog({
             />
           </div>
           {user && user.auth_source && user.auth_source !== "local" ? (
-            <p className="rounded-md bg-surface-muted p-3 text-xs text-muted-foreground">
+            <p className="rounded-md bg-surface-muted p-3 text-xs text-white">
               Dieses Konto meldet sich über {SOURCE_LABEL[user.auth_source]} an. Ein Passwort
               lässt sich hier nicht setzen.
             </p>

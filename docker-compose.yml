@@ -11,7 +11,6 @@ services:
     ports:
       - "8083:5000"
     environment:
-      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-rag}:${POSTGRES_PASSWORD:-rag}@postgres:5432/${POSTGRES_DB:-rag}
       - QDRANT_HOST=${QDRANT_HOST:-qdrant}
       - QDRANT_PORT=${QDRANT_PORT:-6333}
       - QDRANT_API_KEY=${QDRANT_API_KEY:-}
@@ -156,25 +155,25 @@ services:
     networks:
       - open-knowledge-ui-network
 
-  parakeet:
-    build:
-      context: ./parakeet
-      args:
-        DEVICE: gpu
-    image: open-knowledge-ui-parakeet
-    container_name: open-knowledge-ui-parakeet
-    restart: unless-stopped
-    environment:
-      - PARAKEET_MODEL=nemo-parakeet-tdt-0.6b-v3
-    networks:
-      - open-knowledge-ui-network
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
+  #parakeet:
+  #  build:
+  #    context: ./parakeet
+  #    args:
+  #      DEVICE: gpu
+  #  image: open-knowledge-ui-parakeet
+  #  container_name: open-knowledge-ui-parakeet
+  #  restart: unless-stopped
+  #  environment:
+  #    - PARAKEET_MODEL=nemo-parakeet-tdt-0.6b-v3
+  #  networks:
+  #    - open-knowledge-ui-network
+  #  deploy:
+  #    resources:
+  #      reservations:
+  #        devices:
+  #          - driver: nvidia
+  #            count: 1
+  #            capabilities: [gpu]
 
   # Datenbank der App (Benutzer, Chats, Einstellungen, Modelle). Zugangsdaten in .env
   # (POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB); der Standardwert "rag" ist nur fuer
@@ -189,8 +188,8 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-rag}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-rag}
       - POSTGRES_DB=${POSTGRES_DB:-rag}
-      # ports:
-      #  - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks:
@@ -220,6 +219,9 @@ services:
     image: qdrant/qdrant:latest
     container_name: open-knowledge-ui-qdrant
     restart: unless-stopped
+    # Nur fuer die App ausserhalb von Docker (run_linux.py): Port auf dem Host, nur lokal erreichbar
+    ports:
+      - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
     volumes:
       - qdrant:/qdrant/storage
     networks:

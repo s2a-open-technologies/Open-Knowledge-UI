@@ -62,6 +62,7 @@ class SttConfig:
     model: str
     api_key: str
     mode: str  # Einstellung: auto | stream | upload
+    enabled: bool = True  # Admin-Schalter: aus = keine Spracheingabe, kein Mikrofon-Knopf
 
 
 def load() -> SttConfig:
@@ -73,6 +74,7 @@ def load() -> SttConfig:
             model=(s.get("STT_MODEL", "") or "").strip(),
             api_key=s.get("STT_API_KEY", "") or "",
             mode=mode if mode in MODES else "auto",
+            enabled=s.get_bool("STT_ENABLED", True),
         )
 
 
@@ -138,9 +140,11 @@ def resolve_mode(cfg: SttConfig) -> str:
 def client_config() -> dict:
     """Was der Browser wissen darf: ob und wie die Spracheingabe laeuft (keine Geheimnisse)."""
     cfg = load()
+    if not cfg.enabled:
+        return {"available": False, "mode": "upload", "enabled": False}
     if not cfg.base_url:
-        return {"available": False, "mode": "upload"}
-    return {"available": True, "mode": resolve_mode(cfg)}
+        return {"available": False, "mode": "upload", "enabled": True}
+    return {"available": True, "mode": resolve_mode(cfg), "enabled": True}
 
 
 class TranscriptionError(Exception):

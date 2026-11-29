@@ -12,9 +12,9 @@
 --------------------------------------------------------------------------- */
 :root {
   --rag-surface: #ffffff; /* #ffffff: cards / composer */
-  --rag-surface-subtle: #f9f9f9; /* #f9f9f9: app background / sidebar */
-  --rag-surface-muted: #ececec; /* #ececec: hover / user bubble */
-  --rag-hover: #dadada; /* Maus-Hover: im hellen Modus dunkler als die Flaeche */
+  --rag-surface-subtle: #F1F3F1; /* #f9f9f9: app background / sidebar */
+  --rag-surface-muted: #BE4D1B; /* #ececec: hover / user bubble */
+  --rag-hover: #e3ece7; /* Maus-Hover: helles Gruengrau passend zur Seitenleiste */
   --rag-primary: #0d0d0d; /* #0d0d0d: buttons / accent (black) */
   --rag-primary-soft: #383838; /* #383838: hover light */
   --rag-primary-text: #ffffff; /* text on primary */
@@ -23,13 +23,29 @@
   --rag-border-strong: #d1d1d1; /* #d1d1d1: stronger border */
   --rag-destructive: #dc2626;
   --rag-destructive-text: #ffffff;
+  /* Akzentfarbe: Buttons, Links, Fokus, Schalter. Nur hier aendern. */
+  --rag-accent: #be4d1b;
+  --rag-accent-soft: #a63f12; /* Hover */
+  --rag-accent-text: #ffffff; /* Text auf Akzent */
+  --rag-secondary-text: #ffffff; /* Text auf Secondary-Buttons/-Badges (Flaeche = surface-muted) */
+  /* Seitenleiste: Markenfarbe (Logo, Neuer-Chat-Knopf), aktive Zeile, Suchfeld */
+  --rag-brand: #be4d1b;
+  --rag-brand-text: #ffffff;
+  --rag-side-tint: #d9e8e2;
+  --rag-side-field: #e6eeea;
+  /* Eingabe- und Auswahlfelder: hebt sich von Karten (weiss) und Seite (graugruen) ab */
+  --rag-field: #fbfcfb;
+  --rag-field-border: #aeb9b3;
+  /* Karten: Rand und Schatten loesen sie vom Seitenhintergrund */
+  --rag-card-border: #cbd5d0;
+  --rag-card-shadow: 0 1px 2px rgba(20, 45, 35, 0.08), 0 4px 14px rgba(20, 45, 35, 0.08);
 }
 
 .dark {
   --rag-surface: #303030; /* #303030: cards / composer */
   --rag-surface-subtle: #212121; /* #212121: app background */
   --rag-surface-muted: #2f2f2f; /* #2f2f2f: hover / user bubble */
-  --rag-hover: #4a4a4a; /* Maus-Hover: im dunklen Modus heller als die Flaeche */
+  --rag-hover: #3a4642; /* Maus-Hover: dunkles Gruengrau passend zur Seitenleiste */
   --rag-primary: #ececec; /* #ececec: buttons / accent (light) */
   --rag-primary-soft: #ffffff; /* #ffffff: hover dark */
   --rag-primary-text: #0d0d0d; /* text on primary */
@@ -38,6 +54,18 @@
   --rag-border-strong: #525252;
   --rag-destructive: #ef4444;
   --rag-destructive-text: #ffffff;
+  --rag-accent: #d4663a;
+  --rag-accent-soft: #e07a4e;
+  --rag-accent-text: #ffffff;
+  --rag-secondary-text: #ffffff;
+  --rag-brand: #d4663a;
+  --rag-brand-text: #ffffff;
+  --rag-side-tint: #2f3d38;
+  --rag-side-field: #2a2a2a;
+  --rag-field: #262626;
+  --rag-field-border: #5c5c5c;
+  --rag-card-border: #4a4a4a;
+  --rag-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 14px rgba(0, 0, 0, 0.3);
 }
 
 @theme inline {
@@ -46,10 +74,17 @@
   --color-surface-subtle: var(--rag-surface-subtle);
   --color-surface-muted: var(--rag-surface-muted);
   --color-hover: var(--rag-hover);
-  --color-primary: var(--rag-primary);
-  --color-primary-soft: var(--rag-primary-soft);
-  --color-primary-text: var(--rag-primary-text);
+  --color-primary: var(--rag-accent);
+  --color-primary-soft: var(--rag-accent-soft);
+  --color-primary-text: var(--rag-accent-text);
   --color-border-base: var(--rag-border);
+  --color-brand: var(--rag-brand);
+  --color-brand-text: var(--rag-brand-text);
+  --color-side-tint: var(--rag-side-tint);
+  --color-side-field: var(--rag-side-field);
+  --color-field: var(--rag-field);
+  --color-card-border: var(--rag-card-border);
+  --shadow-card: var(--rag-card-shadow);
   --color-border-strong: var(--rag-border-strong);
 
   /* shadcn/ui semantic tokens, bridged onto the app palette. */
@@ -59,9 +94,9 @@
   --color-card-foreground: var(--rag-primary);
   --color-popover: var(--rag-surface);
   --color-popover-foreground: var(--rag-primary);
-  --color-primary-foreground: var(--rag-primary-text);
+  --color-primary-foreground: var(--rag-accent-text);
   --color-secondary: var(--rag-surface-muted);
-  --color-secondary-foreground: var(--rag-primary);
+  --color-secondary-foreground: var(--rag-secondary-text);
   --color-muted: var(--rag-surface-muted);
   --color-muted-foreground: var(--rag-secondary);
   --color-accent: var(--rag-hover);
@@ -69,8 +104,8 @@
   --color-destructive: var(--rag-destructive);
   --color-destructive-foreground: var(--rag-destructive-text);
   --color-border: var(--rag-border);
-  --color-input: var(--rag-border);
-  --color-ring: var(--rag-secondary);
+  --color-input: var(--rag-field-border);
+  --color-ring: var(--rag-accent);
 
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
@@ -130,9 +165,28 @@
      erkennbar sein. */
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
-  a,
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="menuitem"]:not([data-disabled]),
+  [role="menuitemradio"]:not([data-disabled]),
+  [role="menuitemcheckbox"]:not([data-disabled]),
+  [role="option"]:not([data-disabled]),
+  [role="switch"]:not(:disabled),
+  [role="checkbox"]:not(:disabled),
+  [role="radio"]:not(:disabled),
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="file"]:not(:disabled),
+  input[type="range"]:not(:disabled),
+  a[href],
   summary {
     cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled="true"],
+  [data-disabled] {
+    cursor: not-allowed;
   }
 }
 
@@ -188,9 +242,9 @@
   margin: 0.25rem 0;
 }
 .rag-prose a {
-  color: var(--rag-secondary);
+  color: var(--rag-accent);
   text-decoration: none;
-  border-bottom: 1px dotted var(--rag-secondary);
+  border-bottom: 1px dotted var(--rag-accent);
 }
 .rag-prose a:hover {
   border-bottom-style: solid;

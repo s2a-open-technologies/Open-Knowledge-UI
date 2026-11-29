@@ -455,7 +455,7 @@ export function KnowledgeDetailPage() {
           <h2 className="flex items-center gap-2 text-lg font-semibold">
             <FileText className="size-5" />
             Dokumente
-            <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
+            <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-normal text-primary-foreground">
               {documents.length}
             </span>
           </h2>
@@ -509,7 +509,7 @@ export function KnowledgeDetailPage() {
           <h2 className="flex items-center gap-2 text-lg font-semibold">
             <FileSpreadsheet className="size-5" />
             Strukturierte Daten
-            <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
+            <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-normal text-primary-foreground">
               {dataFiles.length}
             </span>
           </h2>

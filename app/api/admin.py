@@ -354,6 +354,7 @@ def _tools_overview() -> dict:
                 "base_url": s.get("STT_BASEURL", "") or "",
                 "model": s.get("STT_MODEL", "") or "",
                 "mode": (s.get("STT_MODE", "auto") or "auto"),
+                "enabled": s.get_bool("STT_ENABLED", True),
                 "has_key": bool(s.get("STT_API_KEY")),
             },
             "search": {
@@ -406,6 +407,8 @@ def _stt_values(stt: dict) -> dict[str, str]:
         "STT_BASEURL": _clean_url(stt.get("base_url"), "Spracheingabe"),
         "STT_MODEL": (stt.get("model") or "").strip(),
     }
+    if "enabled" in stt:
+        values["STT_ENABLED"] = "true" if stt.get("enabled") else "false"
     if "mode" in stt:
         from app.chat import stt as stt_config
 
@@ -625,6 +628,25 @@ def retention_save(_user: Admin, body: SettingsPatch | None = None):
     except retention.RetentionConfigError as e:
         raise fail(str(e), 400)
     return retention.load_settings()
+
+
+@router.get("/admin/archive", response_model=Loose)
+def archive_overview(_user: Admin):
+    from app.chat import archive
+
+    return archive.load_settings()
+
+
+@router.put("/admin/archive", response_model=Loose)
+def archive_save(_user: Admin, body: SettingsPatch | None = None):
+    """Archivfrist fuer Chats (0 = nie automatisch archivieren)."""
+    from app.chat import archive
+
+    try:
+        archive.save_settings(body.model_dump() if body else {})
+    except archive.ArchiveConfigError as e:
+        raise fail(str(e), 400)
+    return archive.load_settings()
 
 
 @router.get("/admin/compaction", response_model=Loose)

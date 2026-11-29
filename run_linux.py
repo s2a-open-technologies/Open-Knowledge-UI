@@ -25,11 +25,35 @@ Linux Entry Point
 - Alembic Migration automatisch
 
 Usage:
-    python run_linux.py              # Normaler Start (mit Alembic)
+    python run_linux.py              # Normaler Start (mit Alembic); liest .env, baut DATABASE_URL aus POSTGRES_*
 """
 
 import os
 import subprocess
+from urllib.parse import quote
+
+from dotenv import load_dotenv
+
+
+def ensure_database_url() -> None:
+    """``.env`` laden und ``DATABASE_URL`` aus ``POSTGRES_*`` bauen, falls sie fehlt.
+
+    Docker Compose baut die URL selbst (Host ``postgres``). Ausserhalb von Docker
+    liest weder die App noch Alembic die ``.env``; ohne ``DATABASE_URL`` laeuft
+    beides gegen SQLite. Hier gilt Postgres auf ``localhost:POSTGRES_PORT``.
+    """
+    load_dotenv()
+    if os.getenv("DATABASE_URL"):
+        return
+    user, password, db = (os.getenv(k) for k in ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"))
+    if not (user and password and db):
+        print("ℹ️  Keine DATABASE_URL und keine POSTGRES_*-Werte: es wird SQLite genutzt.")
+        return
+    port = os.getenv("POSTGRES_PORT", "5432")
+    os.environ["DATABASE_URL"] = (
+        f"postgresql+psycopg://{quote(user, safe='')}:{quote(password, safe='')}@localhost:{port}/{quote(db, safe='')}"
+    )
+    print(f"🗄️  DATABASE_URL aus POSTGRES_* gebaut (localhost:{port}/{db})")
 
 
 def main():
@@ -40,6 +64,8 @@ def main():
     print("   Gunicorn: http://0.0.0.0:5000")
     print("   Qdrant: Separat (docker-compose)")
     print()
+
+    ensure_database_url()
 
     # Alembic Migration (immer ausführen)
     print("📊 Alembic Migration...")

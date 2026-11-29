@@ -28,6 +28,7 @@ class SessionOut(BaseModel):
     title: str | None = None
     created_at: str | None = None
     updated_at: str | None = None
+    archived_at: str | None = None
 
 
 class MessageOut(BaseModel):
@@ -63,6 +64,7 @@ class StopRequest(BaseModel):
 class SttConfig(BaseModel):
     available: bool
     mode: str
+    enabled: bool = True
 
 
 class Transcript(BaseModel):

@@ -82,8 +82,8 @@ export function KnowledgePage() {
                 <Card className="h-full p-4 transition-colors hover:bg-surface-subtle">
                   <CardContent className="flex h-full flex-col gap-3 p-0">
                     <div className="flex items-start gap-3">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-muted">
-                        <NotebookText className="size-5 text-muted-foreground" />
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary">
+                        <NotebookText className="size-5 text-primary-foreground" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <h2 className="truncate font-semibold">{k.name}</h2>

@@ -125,7 +125,11 @@ def test_config_endpoint_tells_the_browser_what_to_do_without_secrets(
 ):
     c = client_for(app, add_user(db, "ed", "editor"))
     set_stt(db, STT_BASEURL="", STT_MODE="auto")
-    assert c.get("/api/stt/config").json() == {"available": False, "mode": "upload"}
+    assert c.get("/api/stt/config").json() == {
+        "available": False,
+        "mode": "upload",
+        "enabled": True,
+    }
     set_stt(db, STT_BASEURL="http://stt:9/v1", STT_MODE="upload", STT_API_KEY="geheim")
     got = c.get("/api/stt/config")
     assert (
@@ -133,6 +137,7 @@ def test_config_endpoint_tells_the_browser_what_to_do_without_secrets(
         == {
             "available": True,
             "mode": "upload",
+            "enabled": True,
         }
         and "geheim" not in got.text
     )
@@ -280,3 +285,23 @@ def test_probe_detects_a_real_websocket_stream_endpoint_and_a_plain_http_one(whi
         stt_config.probe_stream(whisper) is False
     )  # Whisper-Server ohne /audio/stream
     assert stt_config.probe_stream("http://127.0.0.1:9/v1") is False
+
+
+def test_disabled_speech_input_hides_the_mic_and_refuses_requests(app, db):
+    admin_user = add_user(db, "chef", "admin")
+    c = client_for(app, admin_user)
+    set_stt(db, STT_BASEURL="http://stt:9/v1", STT_MODE="upload")
+    assert c.get("/api/admin/tools").json()["stt"]["enabled"] is True
+
+    r = c.put("/api/admin/tools", json={"stt": {"base_url": "http://stt:9/v1", "model": "", "enabled": False}})
+    assert r.status_code == 200 and r.json()["stt"]["enabled"] is False
+    assert c.get("/api/stt/config").json() == {
+        "available": False,
+        "mode": "upload",
+        "enabled": False,
+    }
+    refused = c.post("/api/stt", files={"audio": ("a.webm", b"x", "audio/webm")})
+    assert refused.status_code == 403
+
+    c.put("/api/admin/tools", json={"stt": {"base_url": "http://stt:9/v1", "model": "", "enabled": True}})
+    assert c.get("/api/stt/config").json()["enabled"] is True

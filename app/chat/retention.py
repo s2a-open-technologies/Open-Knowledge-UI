@@ -67,6 +67,13 @@ def save_settings(data: dict) -> None:
         )
     except ValueError as e:
         raise RetentionConfigError(str(e)) from None
+    from app.chat import archive
+
+    archive_days = archive.load_settings()["chat_archive_days"]
+    if days > 0 and 0 < archive_days and days <= archive_days:
+        raise RetentionConfigError(
+            f"Die Loeschfrist ({days} Tage) muss laenger sein als die Archivfrist ({archive_days} Tage)"
+        )
     with get_db_service().session_scope(commit=False) as session:
         SettingsService(session).set_batch({KEY: str(days)})
 

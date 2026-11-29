@@ -13,8 +13,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PromptField } from "@/components/PromptField";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { ReindexProgress } from "@/components/ReindexProgress";
 import { api, errorMessage } from "@/lib/api";
 import { useReindex } from "@/lib/useReindex";
@@ -326,23 +326,23 @@ function TaskCard({
           ) : null}
         </div>
         <div className="space-y-1">
-          <div className="flex items-center justify-between">
-            <Label className="text-xs">{promptLabel}</Label>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={task.prompt === task.default_prompt}
-              onClick={() => onChange({ ...task, prompt: task.default_prompt })}
-            >
-              Auf Standard zurücksetzen
-            </Button>
-          </div>
-          <Textarea
+          <PromptField
+            id={`prompt-${promptLabel}`}
+            label={promptLabel}
             value={task.prompt}
-            rows={10}
-            className="font-mono text-xs"
-            onChange={(e) => onChange({ ...task, prompt: e.target.value })}
+            onChange={(v) => onChange({ ...task, prompt: v })}
+            rows={12}
+            action={
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={task.prompt === task.default_prompt}
+                onClick={() => onChange({ ...task, prompt: task.default_prompt })}
+              >
+                Auf Standard zurücksetzen
+              </Button>
+            }
           />
           <p className="text-xs text-muted-foreground">{promptHint}</p>
         </div>

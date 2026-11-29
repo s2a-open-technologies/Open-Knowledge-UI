@@ -27,6 +27,7 @@ from datetime import datetime
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session as SQLAlchemySession
+from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy.orm import sessionmaker
 from werkzeug.security import generate_password_hash
 
@@ -168,6 +169,11 @@ class DatabaseService:
             "STT_MODEL": ("stt", "nemo-parakeet-tdt-0.6b-v3", "STT Modell"),
             "STT_BASEURL": ("stt", "http://parakeet:5001/v1", "STT API URL"),
             "STT_API_KEY": ("stt", "ollama", "STT API Key", True),
+            "STT_ENABLED": (
+                "stt",
+                "true",
+                "Spracheingabe im Chat anbieten (aus: der Mikrofon-Knopf verschwindet)",
+            ),
             "STT_MODE": (
                 "stt",
                 "auto",
@@ -378,6 +384,11 @@ class DatabaseService:
             ),
         }
 
+        from app.chat.archive import SETTINGS as archive_settings
+
+        for key, default, description in archive_settings:
+            all_settings[key] = ("privacy", default, description)
+
         from app.chat.retention import SETTINGS as retention_settings
 
         for key, default, description in retention_settings:
@@ -473,14 +484,42 @@ class DatabaseService:
         finally:
             db.close()
 
-    def list_sessions(self, user_id: int | None = None) -> list[ChatSession]:
-        """Sessions auflisten (mit ``user_id`` nur die eigenen)"""
+    def list_sessions(
+        self, user_id: int | None = None, archived: bool = False
+    ) -> list[ChatSession]:
+        """Sessions auflisten (mit ``user_id`` nur die eigenen); ``archived`` waehlt das Archiv"""
         db = self.get_session()
         try:
             q = db.query(ChatSession)
             if user_id is not None:
                 q = q.filter_by(user_id=user_id)
+            if archived:
+                q = q.filter(ChatSession.archived_at.isnot(None))
+            else:
+                q = q.filter(ChatSession.archived_at.is_(None))
             return q.order_by(ChatSession.updated_at.desc()).all()
+        finally:
+            db.close()
+
+    def set_session_archived(
+        self, session_id: str, user_id: int, archived: bool
+    ) -> bool:
+        """Eigenen Chat ins Archiv legen oder zurueckholen; ``False`` wenn er nicht existiert"""
+        db = self.get_session()
+        try:
+            session = (
+                db.query(ChatSession).filter_by(id=session_id, user_id=user_id).first()
+            )
+            if session is None:
+                return False
+            session.archived_at = datetime.utcnow() if archived else None
+            # updated_at bleibt: "onupdate" wuerde es sonst anheben und die Fristen verschieben
+            flag_modified(session, "updated_at")
+            db.commit()
+            return True
+        except Exception:
+            db.rollback()
+            raise
         finally:
             db.close()
 
@@ -566,6 +605,8 @@ class DatabaseService:
             session = db.query(ChatSession).filter_by(id=session_id).first()
             if session:
                 session.updated_at = datetime.utcnow()
+                # Eine neue Nachricht holt den Chat aus dem Archiv zurueck
+                session.archived_at = None
 
             db.commit()
             db.refresh(message)

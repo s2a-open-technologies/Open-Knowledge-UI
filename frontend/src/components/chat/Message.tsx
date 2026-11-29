@@ -300,8 +300,8 @@ export function Message({
         // OpenAI-Stil: Nutzer als dezente Bubble rechts, Antworten als
         // Fließtext in voller Breite ohne Rahmen.
         role === "user"
-          ? "max-w-[85%] self-end rounded-3xl bg-surface-muted px-4 py-2.5 text-foreground"
-          : "w-full min-w-0 self-start rounded-2xl border border-border-base bg-surface px-4 py-3 text-foreground",
+          ? "max-w-[85%] self-end rounded-b-md bg-surface-muted px-4 py-2.5 text-white shadow"
+          : "w-full min-w-0 self-start rounded-2xl px-4 py-3 text-foreground",
         dimmed && "opacity-70",
       )}
     >

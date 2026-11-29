@@ -73,6 +73,61 @@ function detail(e: AuditEvent): string {
   }
 }
 
+// Automatisches Archivieren ungenutzter Chats: 0 = nie.
+function ArchiveCard() {
+  const [days, setDays] = useState("0");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api
+      .get<{ chat_archive_days: number }>("/api/admin/archive")
+      .then((d) => setDays(String(d.chat_archive_days)))
+      .catch((err) => toast.error(errorMessage(err)));
+  }, []);
+
+  async function save() {
+    setSaving(true);
+    try {
+      const d = await api.put<{ chat_archive_days: number }>("/api/admin/archive", {
+        chat_archive_days: Number(days),
+      });
+      setDays(String(d.chat_archive_days));
+      toast.success("Archivfrist gespeichert");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardContent className="flex flex-wrap items-end gap-3">
+        <div className="w-40">
+          <Label className="text-xs">Chats archivieren (Tage)</Label>
+          <Input
+            type="number"
+            min={0}
+            max={3650}
+            value={days}
+            onChange={(e) => setDays(e.target.value)}
+            className="mt-1"
+          />
+        </div>
+        <p className="min-w-52 flex-1 text-xs text-muted-foreground">
+          Chats, die so viele Tage nicht benutzt wurden, wandern täglich ins Archiv der Nutzer: weg
+          aus der Seitenleiste, aber lesbar und wiederherstellbar. Muss kürzer sein als die
+          Aufbewahrungsfrist. 0 = nie automatisch archivieren.
+        </p>
+        <Button type="button" onClick={() => void save()} disabled={saving}>
+          {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+          Speichern
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
 // Aufbewahrungsfrist fuer Chats (Datensparsamkeit): 0 = unbegrenzt.
 function RetentionCard() {
   const [days, setDays] = useState("0");
@@ -170,6 +225,7 @@ export function AdminAuditPage() {
 
   return (
     <div className="space-y-4 overflow-y-auto p-4">
+      <ArchiveCard />
       <RetentionCard />
       <Card>
         <CardContent className="flex flex-wrap items-end gap-3">
@@ -238,7 +294,7 @@ export function AdminAuditPage() {
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border-base">
           <table className="w-full text-sm">
-            <thead className="bg-surface-muted text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-surface-muted text-left text-xs uppercase tracking-wide text-white">
               <tr>
                 <th className="px-3 py-2">Zeit</th>
                 <th className="px-3 py-2">Konto</th>

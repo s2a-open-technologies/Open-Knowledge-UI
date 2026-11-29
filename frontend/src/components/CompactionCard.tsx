@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
+import { PromptField } from "@/components/PromptField";
 import { api, errorMessage } from "@/lib/api";
 
 interface CompactionSettings {
@@ -84,21 +84,24 @@ export function CompactionCard() {
           {num("keep_percent", "Bleibt wörtlich (%)", "Anteil des Budgets für den jüngsten Verlauf (10–80).")}
           {num("output_reserve_percent", "Ausgabe-Reserve (%)", "Nur wenn das Modell keine max. Tokens setzt (5–60).")}
         </div>
-        <div className="space-y-1">
-          <div className="flex items-center justify-between">
-            <Label className="text-xs">Anweisung für die Zusammenfassung ({"{messages}"} = Verlauf)</Label>
+        <PromptField
+          id="compaction-prompt"
+          label={<>Anweisung für die Zusammenfassung ({"{messages}"} = Verlauf)</>}
+          value={cfg.prompt}
+          onChange={(v) => setCfg({ ...cfg, prompt: v })}
+          rows={10}
+          action={
             <Button
               variant="ghost"
-              size="sm"
+              size="xs"
               onClick={() => setCfg({ ...cfg, prompt: cfg.default_prompt })}
               disabled={cfg.prompt === cfg.default_prompt}
             >
-              <RotateCcw className="size-3.5" />
+              <RotateCcw className="size-3" />
               Auf Standard zurücksetzen
             </Button>
-          </div>
-          <Textarea rows={8} value={cfg.prompt} onChange={(e) => setCfg({ ...cfg, prompt: e.target.value })} />
-        </div>
+          }
+        />
         <Button size="sm" onClick={save} disabled={saving}>
           {saving ? <Loader2 className="size-4 animate-spin" /> : null}
           Speichern

@@ -442,13 +442,14 @@ export function ChatPage() {
     void sendMessage(message);
   };
 
-  const [sttConfig, setSttConfig] = useState<{ available: boolean; mode: SttMode }>({
+  const [sttConfig, setSttConfig] = useState<{ available: boolean; mode: SttMode; enabled: boolean }>({
     available: true,
     mode: "stream",
+    enabled: true,
   });
   useEffect(() => {
     api
-      .get<{ available: boolean; mode: SttMode }>("/api/stt/config")
+      .get<{ available: boolean; mode: SttMode; enabled: boolean }>("/api/stt/config")
       .then(setSttConfig)
       .catch(() => undefined);
   }, []);
@@ -503,6 +504,7 @@ export function ChatPage() {
       recording={stt.recording}
       transcribing={stt.transcribing}
       onToggleMic={toggleMic}
+      micEnabled={sttConfig.enabled}
       textareaRef={textareaRef}
     />
   );

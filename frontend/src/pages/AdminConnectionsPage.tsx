@@ -97,14 +97,14 @@ export function AdminConnectionsPage() {
             {items.map((c) => (
               <Card key={c.id}>
                 <CardContent className="flex items-center gap-2.5 p-3">
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-muted">
-                    <Plug className="size-4 text-muted-foreground" />
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-muted text-white">
+                    <Plug className="size-4" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
                       <span className="truncate">{c.name}</span>
                       {c.kind !== "llm" ? (
-                        <span className="shrink-0 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        <span className="shrink-0 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-white">
                           {c.kind === "tei" ? "TEI" : "Infinity"}
                         </span>
                       ) : null}

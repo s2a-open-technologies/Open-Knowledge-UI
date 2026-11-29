@@ -44,3 +44,6 @@ graphify-out/
 
 # Interne Planungsnotizen
 docs/v0.3.md
+
+# Notebooks
+*.ipynb

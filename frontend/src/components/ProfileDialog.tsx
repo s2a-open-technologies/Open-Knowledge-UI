@@ -18,8 +18,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PromptField } from "@/components/PromptField";
+import { SettingRow, SettingsSection } from "@/components/SettingsSection";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/api";
 import type {
   ModelEntry,
@@ -73,26 +74,6 @@ function Num({
         placeholder={hint}
       />
     </div>
-  );
-}
-
-function Section({
-  title,
-  hint,
-  children,
-}: {
-  title: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="space-y-3 rounded-xl border border-border-base p-4">
-      <div>
-        <h3 className="text-sm font-semibold">{title}</h3>
-        {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-      </div>
-      {children}
-    </section>
   );
 }
 
@@ -184,7 +165,7 @@ export function ProfileDialog({
             </div>
           </div>
 
-          <Section
+          <SettingsSection
             title="Suche"
             hint="Hybrid kombiniert semantische (Dense) und Stichwort-Suche (BM25). Die Gewichte steuern, welche mehr zählt."
           >
@@ -273,9 +254,9 @@ export function ProfileDialog({
                 onChange={(v) => patch("search", { dense_min_score: v })}
               />
             </div>
-          </Section>
+          </SettingsSection>
 
-          <Section
+          <SettingsSection
             title="Query-Enhancement"
             hint="Ein LLM erzeugt zusätzliche Suchfragen. Mit allen wird gesucht, die besten Treffer gehen an das Chat-Modell. Kostet einen LLM-Aufruf pro Suche."
           >
@@ -337,57 +318,52 @@ export function ProfileDialog({
                 onChange={(v) => patch("query_enhancement", { timeout_s: v })}
               />
             </div>
-            <div className="flex items-center justify-between rounded-lg border border-border-base px-3 py-2">
-              <Label htmlFor="p-orig" className="cursor-pointer text-sm">
-                Originalfrage zusätzlich suchen
-              </Label>
+            <SettingRow id="p-orig" label="Originalfrage zusätzlich suchen">
               <Switch
                 id="p-orig"
                 checked={qe.include_original}
                 onCheckedChange={(v) => patch("query_enhancement", { include_original: v })}
               />
-            </div>
+            </SettingRow>
             <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="p-prompt" className="text-xs">
-                  Prompt (Platzhalter: <code>{"{frage}"}</code>, <code>{"{anzahl}"}</code>)
-                </Label>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => patch("query_enhancement", { prompt: defaults.prompt })}
-                >
-                  Standard-Prompt
-                </Button>
-              </div>
-              <Textarea
+              <PromptField
                 id="p-prompt"
-                rows={6}
+                label={
+                  <>
+                    Prompt (Platzhalter: <code>{"{frage}"}</code>, <code>{"{anzahl}"}</code>)
+                  </>
+                }
                 value={qe.prompt}
-                onChange={(e) => patch("query_enhancement", { prompt: e.target.value })}
-                className="font-mono text-xs"
+                onChange={(v) => patch("query_enhancement", { prompt: v })}
+                rows={8}
+                action={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => patch("query_enhancement", { prompt: defaults.prompt })}
+                  >
+                    Standard-Prompt
+                  </Button>
+                }
               />
               <p className="text-xs text-muted-foreground">
                 Das Helfer-LLM läuft ohne Thinking und ohne Begrenzung der Ausgabelänge.
               </p>
             </div>
-          </Section>
+          </SettingsSection>
 
-          <Section
+          <SettingsSection
             title="Reranking"
             hint="Ein Cross-Encoder sortiert die besten Kandidaten gegen die Originalfrage neu. Meist der größte Qualitätsgewinn, kostet etwas Rechenzeit. Das Modell wird zentral unter „Einlesen & Modelle“ gewählt."
           >
-            <div className="flex items-center justify-between rounded-lg border border-border-base px-3 py-2">
-              <Label htmlFor="p-rr" className="cursor-pointer text-sm">
-                Reranking aktiv
-              </Label>
+            <SettingRow id="p-rr" label="Reranking aktiv">
               <Switch
                 id="p-rr"
                 checked={cfg.rerank.enabled}
                 onCheckedChange={(v) => patch("rerank", { enabled: v })}
               />
-            </div>
+            </SettingRow>
             <div className="grid gap-3 sm:grid-cols-2">
               <Num
                 id="p-rrc"
@@ -404,9 +380,9 @@ export function ProfileDialog({
                 onChange={(v) => patch("rerank", { min_score: v })}
               />
             </div>
-          </Section>
+          </SettingsSection>
 
-          <Section
+          <SettingsSection
             title="Ergebnis"
             hint="Kontext-Erweiterung braucht Dokumente, die mit dieser Version eingelesen wurden (Chunk-Reihenfolge)."
           >
@@ -431,17 +407,14 @@ export function ProfileDialog({
                 onChange={(v) => patch("mmr", { lambda_mult: v })}
               />
             </div>
-            <div className="flex items-center justify-between rounded-lg border border-border-base px-3 py-2">
-              <Label htmlFor="p-mmr" className="cursor-pointer text-sm">
-                MMR (Doppelte Treffer vermeiden)
-              </Label>
+            <SettingRow id="p-mmr" label="MMR (Doppelte Treffer vermeiden)">
               <Switch
                 id="p-mmr"
                 checked={cfg.mmr.enabled}
                 onCheckedChange={(v) => patch("mmr", { enabled: v })}
               />
-            </div>
-          </Section>
+            </SettingRow>
+          </SettingsSection>
         </div>
 
         <DialogFooter>

@@ -269,9 +269,14 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         retention_task = None
+        archive_task = None
         if resources:
             await redis_bus.start()
-            from app.chat import retention
+            from app.chat import archive, retention
+
+            archive_task = asyncio.create_task(
+                archive.run_periodically(), name="chat-archive"
+            )
 
             retention_task = asyncio.create_task(
                 retention.run_periodically(lambda: runtime.state.client),
@@ -282,6 +287,8 @@ def create_app(
         finally:
             if retention_task is not None:
                 retention_task.cancel()
+            if archive_task is not None:
+                archive_task.cancel()
             await redis_bus.stop()
             _cleanup()
 

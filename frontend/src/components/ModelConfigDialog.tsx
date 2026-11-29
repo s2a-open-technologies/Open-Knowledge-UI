@@ -17,8 +17,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PromptField } from "@/components/PromptField";
+import { SettingRow } from "@/components/SettingsSection";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/api";
 import type { Knowledge, ModelEntry, ModelsResponse } from "@/lib/types";
 import { toast } from "sonner";
@@ -165,68 +166,37 @@ export function ModelConfigDialog({
             ) : null}
           </div>
 
-          <div className="flex items-center justify-between rounded-lg border border-border-base px-3 py-2">
-            <div>
-              <Label htmlFor="mc-visible" className="cursor-pointer">
-                Im Chat sichtbar
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                Ausblenden z. B. für Embedding-Modelle.
-              </p>
-            </div>
+          <SettingRow id="mc-visible" label="Im Chat sichtbar" hint="Ausblenden z. B. für Embedding-Modelle.">
             <Switch id="mc-visible" checked={visible} onCheckedChange={setVisible} />
-          </div>
+          </SettingRow>
 
-          <section className="space-y-2">
-            <Label htmlFor="mc-prompt">Prompt</Label>
-            <Textarea
-              id="mc-prompt"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              rows={6}
-              placeholder="Zusätzliche Anweisungen, z. B. Tonfall und Fachgebiet…"
-            />
+          <div className="space-y-1">
+            <PromptField id="mc-prompt" label="Prompt" value={prompt} onChange={setPrompt} rows={8} />
             <p className="text-xs text-muted-foreground">
               Wird an die Standard-Anweisungen (Seite Modelle) angehängt, z. B. für die Brand Voice dieses Modells.
               Die Regeln für Werkzeuge und Quellen sind fest eingebaut.
             </p>
-          </section>
+          </div>
 
           <section className="space-y-2">
             <h3 className="text-sm font-semibold">Werkzeuge</h3>
-            <div className="flex items-start justify-between gap-4 rounded-lg border border-border-base px-3 py-2">
-              <div>
-                <Label htmlFor="mc-web" className="cursor-pointer">
-                  Websuche (SearXNG)
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  {webSearchAvailable
+            <SettingRow id="mc-web" label="Websuche (SearXNG)" hint={<>{webSearchAvailable
                     ? webSearchMasked
                       ? "Das Modell darf im Web recherchieren. Suchanfragen werden vorher durch den PII-Filter maskiert."
                       : "Das Modell darf im Web recherchieren. Achtung: Ohne PII-Filter gehen Suchanfragen unmaskiert an SearXNG und die Suchmaschinen."
-                    : "Nicht verfügbar: Dafür muss SearXNG unter Administration › Tools eingerichtet sein, dazu ein PII-Filter oder die Freigabe „Auch ohne PII-Filter erlauben“."}
-                </p>
-              </div>
+                    : "Nicht verfügbar: Dafür muss SearXNG unter Administration › Tools eingerichtet sein, dazu ein PII-Filter oder die Freigabe „Auch ohne PII-Filter erlauben“."}</>}>
               <Switch
                 id="mc-web"
                 checked={webSearch && webSearchAvailable}
                 disabled={!webSearchAvailable}
                 onCheckedChange={setWebSearch}
               />
-            </div>
-            <div className="flex items-start justify-between gap-4 rounded-lg border border-border-base px-3 py-2">
-              <div>
-                <Label htmlFor="mc-vision" className="cursor-pointer">
-                  Versteht Bilder
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  Im Chat angehängte Bilder sieht das Modell selbst (zusätzlich zum gelesenen Text, der sie durchsuchbar macht).
+            </SettingRow>
+            <SettingRow id="mc-vision" label="Versteht Bilder" hint={<>Im Chat angehängte Bilder sieht das Modell selbst (zusätzlich zum gelesenen Text, der sie durchsuchbar macht).
                   Achtung: Der PII-Filter kann Bilder nicht schwärzen, sie gehen unverändert an dieses Modell. Nur einschalten, wenn das
-                  Modell Bilder versteht und dafür vertrauenswürdig ist.
-                </p>
-              </div>
+                  Modell Bilder versteht und dafür vertrauenswürdig ist.</>}>
               <Switch id="mc-vision" checked={vision} onCheckedChange={setVision} />
-            </div>
+            </SettingRow>
           </section>
 
           <section className="space-y-2">

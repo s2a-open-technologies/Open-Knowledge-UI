@@ -75,6 +75,7 @@ def _session_dict(sess) -> dict:
         "title": sess.title,
         "created_at": _iso(sess.created_at),
         "updated_at": _iso(sess.updated_at),
+        "archived_at": _iso(sess.archived_at),
     }
 
 
@@ -86,9 +87,12 @@ def _messages(session_id: str) -> list[dict]:
 
 
 @router.get("/api/sessions", response_model=list[SessionOut])
-def get_sessions(user: CurrentUser):
-    """List all sessions"""
-    return [_session_dict(s) for s in get_db_service().list_sessions(user_id=user["id"])]
+def get_sessions(user: CurrentUser, archived: bool = False):
+    """List all sessions (``archived=true``: das Archiv)"""
+    return [
+        _session_dict(s)
+        for s in get_db_service().list_sessions(user_id=user["id"], archived=archived)
+    ]
 
 
 @router.post("/api/sessions", response_model=SessionOut)
@@ -104,6 +108,22 @@ def get_session_messages(session_id: str, user: CurrentUser):
     if not sess:
         raise ApiError(404, "Session nicht gefunden")
     return {**_session_dict(sess), "messages": _messages(session_id)}
+
+
+@router.post("/api/sessions/{session_id}/archive", response_model=Success)
+def archive_session_route(session_id: str, user: CurrentUser):
+    """Chat ins Archiv legen"""
+    if not get_db_service().set_session_archived(session_id, user["id"], True):
+        raise ApiError(404, "Session nicht gefunden")
+    return Success()
+
+
+@router.post("/api/sessions/{session_id}/unarchive", response_model=Success)
+def unarchive_session_route(session_id: str, user: CurrentUser):
+    """Chat aus dem Archiv zurueckholen"""
+    if not get_db_service().set_session_archived(session_id, user["id"], False):
+        raise ApiError(404, "Session nicht gefunden")
+    return Success()
 
 
 @router.delete("/api/sessions/{session_id}", response_model=Success)
@@ -297,6 +317,8 @@ def stt(_user: CurrentUser, audio: UploadFile | None = File(default=None)):
         raise ApiError(413, "Die Aufnahme ist zu groß (höchstens 25 MB)")
 
     cfg = stt_config.load()
+    if not cfg.enabled:
+        raise ApiError(403, "Die Spracheingabe ist deaktiviert")
     try:
         text = stt_config.transcribe(cfg, data, audio.filename)
     except stt_config.TranscriptionError as e:
@@ -307,9 +329,13 @@ def stt(_user: CurrentUser, audio: UploadFile | None = File(default=None)):
 @router.websocket("/ws/stt-stream")
 async def stt_stream(ws: WebSocket):
     """Relay: Live-PCM-Audio vom Browser an Parakeet, Transkripte zurückstreamen."""
+    from app.chat import stt as stt_config
     from app.chat.stt_stream import relay
 
     if await _authorized(ws) is None:
+        return
+    if not (await run_in_threadpool(stt_config.load)).enabled:
+        await ws.close(code=1008)
         return
     await ws.accept()
     try:

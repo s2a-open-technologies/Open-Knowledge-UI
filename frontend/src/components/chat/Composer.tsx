@@ -30,6 +30,8 @@ interface ComposerProps {
   recording: boolean;
   transcribing?: boolean;
   onToggleMic: () => void;
+  /** Admin-Schalter "Spracheingabe": aus = kein Mikrofon-Knopf. */
+  micEnabled?: boolean;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   placeholder?: string;
   // Eigene Nachrichten dieser Unterhaltung, älteste zuerst (Pfeil hoch holt sie zurück).
@@ -113,6 +115,7 @@ export function Composer({
   recording,
   transcribing = false,
   onToggleMic,
+  micEnabled = true,
   textareaRef,
   placeholder = "Frag etwas zu deinem Wissen…",
   history = [],
@@ -281,20 +284,22 @@ export function Composer({
         ) : null}
 
         <div className="ml-auto flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className={cn(
-              "size-8 rounded-full text-muted-foreground",
-              recording && "animate-pulse text-red-600",
-            )}
-            onClick={onToggleMic}
-            disabled={transcribing}
-            title={transcribing ? "Wird transkribiert …" : recording ? "Aufnahme stoppen" : "Spracheingabe"}
-          >
-            {transcribing ? <Loader2 className="size-5 animate-spin" /> : <Mic className="size-5" />}
-          </Button>
+          {micEnabled ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className={cn(
+                "size-8 rounded-full text-muted-foreground",
+                recording && "animate-pulse text-red-600",
+              )}
+              onClick={onToggleMic}
+              disabled={transcribing}
+              title={transcribing ? "Wird transkribiert …" : recording ? "Aufnahme stoppen" : "Spracheingabe"}
+            >
+              {transcribing ? <Loader2 className="size-5 animate-spin" /> : <Mic className="size-5" />}
+            </Button>
+          ) : null}
           <Button
             type="submit"
             size="icon"

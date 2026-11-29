@@ -83,6 +83,8 @@ class ChatSession(Base):
     summary_through_id = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    # Archiv: gesetzt = Chat steht nicht mehr in der Seitenleiste, bleibt les- und wiederherstellbar
+    archived_at = Column(DateTime, nullable=True, index=True)
 
     # Relationships
     messages = relationship(
