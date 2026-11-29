@@ -278,9 +278,10 @@ def test_migration_0030_seeds_the_default_instructions_and_drops_replace_prompt(
 
     url = f"sqlite:///{tmp_path / 'm.db'}"
     env = {**os.environ, "DATABASE_URL": url}
-    run = lambda *a: subprocess.run(
-        [sys.executable, "-m", "alembic", *a], env=env, check=True, capture_output=True
-    )
+    def run(*a):
+        return subprocess.run(
+            [sys.executable, "-m", "alembic", *a], env=env, check=True, capture_output=True
+        )
     run("upgrade", "head")
     eng = sa.create_engine(url)
     assert "replace_prompt" not in {

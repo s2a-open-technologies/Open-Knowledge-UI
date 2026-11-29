@@ -48,9 +48,9 @@ from pathlib import Path
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
-from qdrant_client import QdrantClient
-from qdrant_client.http import models as qdrant_models
-from tqdm import tqdm
+from qdrant_client import QdrantClient  # noqa: E402  (sys.path bzw. Umgebung muss vorher gesetzt sein)
+from qdrant_client.http import models as qdrant_models  # noqa: E402  (sys.path bzw. Umgebung muss vorher gesetzt sein)
+from tqdm import tqdm  # noqa: E402  (sys.path bzw. Umgebung muss vorher gesetzt sein)
 
 
 def create_remote_client(

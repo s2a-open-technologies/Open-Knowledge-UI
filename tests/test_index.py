@@ -427,10 +427,11 @@ def test_same_file_name_in_two_knowledge_gives_two_sources_with_their_knowledge_
     from app.rag.format import format_hits, record_sources
 
     a, b = default_kb(), knowledge.create_knowledge("Zweites")
-    doc = lambda col: Document(
-        page_content="Text",
-        metadata={"filename": "vertrag.pdf", "collection": col, "chunk_index": 0},
-    )
+    def doc(col):
+        return Document(
+            page_content="Text",
+            metadata={"filename": "vertrag.pdf", "collection": col, "chunk_index": 0},
+        )
     scope = RetrievalScope(
         (a["collection_name"], b["collection_name"]),
         None,

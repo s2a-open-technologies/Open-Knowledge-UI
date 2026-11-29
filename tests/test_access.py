@@ -293,7 +293,8 @@ def test_editor_creates_private_knowledge_only_they_can_manage(app, db):
     access.add_grant("knowledge", kb["id"], "user", alice["id"], "write")
     kid = kb["id"]
 
-    ids = lambda c: {k["id"] for k in c.get("/api/knowledge").json()}
+    def ids(c):
+        return {k["id"] for k in c.get("/api/knowledge").json()}
     assert kid in ids(ca)
     assert kid not in ids(cb) and kid not in ids(cu)
 
