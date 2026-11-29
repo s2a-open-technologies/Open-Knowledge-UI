@@ -57,7 +57,20 @@ def _is_admin(user: dict) -> bool:
 
 
 def _group_ids(db, user_id: int) -> set[int]:
-    return {m.group_id for m in db.query(GroupMember).filter_by(user_id=user_id)}
+    """Gruppen des Nutzers: direkte Mitgliedschaften plus alle Obergruppen (Baum, mit Zyklenschutz)."""
+    direct = {m.group_id for m in db.query(GroupMember).filter_by(user_id=user_id)}
+    if not direct:
+        return direct
+    parents = dict(db.query(Group.id, Group.parent_id))
+    result = set(direct)
+    for gid in direct:
+        seen = {gid}
+        parent = parents.get(gid)
+        while parent is not None and parent not in seen:
+            result.add(parent)
+            seen.add(parent)
+            parent = parents.get(parent)
+    return result
 
 
 def _granted(db, user: dict, rtype: str, rid: int, level: str) -> bool:

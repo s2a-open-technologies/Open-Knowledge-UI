@@ -27,6 +27,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAuth } from "@/context/AuthContext";
 import { api, errorMessage } from "@/lib/api";
 import { useApiQuery } from "@/lib/useApiQuery";
+import { descendantIds, groupTree } from "@/lib/groups";
 import type { AuthSource, Group, ManagedUser, Role } from "@/lib/types";
 
 const SOURCE_LABEL: Record<AuthSource, string> = { local: "lokal", ldap: "LDAP", oidc: "OIDC" };
@@ -211,12 +212,14 @@ function UserDialog({
 function GroupDialog({
   open,
   group,
+  groups,
   users,
   onOpenChange,
   onSaved,
 }: {
   open: boolean;
   group: Group | null;
+  groups: Group[];
   users: ManagedUser[];
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
@@ -224,10 +227,18 @@ function GroupDialog({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [members, setMembers] = useState<number[]>([]);
+  const [parent, setParent] = useState("none");
   const [busy, setBusy] = useState(false);
+
+  // Als Obergruppe sind die Gruppe selbst und ihre Untergruppen ausgeschlossen
+  const parentChoices = useMemo(() => {
+    const blocked = group ? descendantIds(groups, group.id) : new Set<number>();
+    return groupTree(groups).filter((n) => !blocked.has(n.group.id));
+  }, [groups, group]);
 
   useEffect(() => {
     if (!open) return;
+    setParent(group?.parent_id != null ? String(group.parent_id) : "none");
     setName(group?.name ?? "");
     setDescription(group?.description ?? "");
     setMembers(group?.member_ids ?? []);
@@ -236,9 +247,10 @@ function GroupDialog({
   const submit = async () => {
     setBusy(true);
     try {
+      const parent_id = parent === "none" ? null : Number(parent);
       const saved = group
-        ? await api.patch<Group>(`/api/groups/${group.id}`, { name, description })
-        : await api.post<Group>("/api/groups", { name, description });
+        ? await api.patch<Group>(`/api/groups/${group.id}`, { name, description, parent_id })
+        : await api.post<Group>("/api/groups", { name, description, parent_id });
       await api.put(`/api/groups/${saved.id}/members`, { user_ids: members });
       toast.success(group ? "Gruppe gespeichert" : "Gruppe angelegt");
       onSaved();
@@ -265,6 +277,25 @@ function GroupDialog({
               onChange={(e) => setName(e.target.value)}
               autoFocus
             />
+          </div>
+          <div className="space-y-2">
+            <Label>Obergruppe</Label>
+            <Select value={parent} onValueChange={setParent}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Keine (oberste Ebene)</SelectItem>
+                {parentChoices.map((n) => (
+                  <SelectItem key={n.group.id} value={String(n.group.id)}>
+                    {n.path}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Mitglieder dieser Gruppe gehören auch zur Obergruppe: Freigaben an die Obergruppe gelten für sie ebenfalls.
+            </p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="g-desc">Beschreibung</Label>
@@ -477,10 +508,11 @@ export function AdminUsersPage() {
               ) : (
                 <Card>
                   <CardContent className="p-0">
-                    {groups.map((g) => (
+                    {groupTree(groups).map(({ group: g, depth }) => (
                       <div
                         key={g.id}
-                        className="flex flex-wrap items-center gap-3 border-b border-border-base px-3 py-1.5 transition-colors last:border-0 hover:bg-hover/40"
+                        style={{ paddingLeft: `${0.75 + depth * 1.5}rem` }}
+                        className="flex flex-wrap items-center gap-3 border-b border-border-base py-1.5 pr-3 transition-colors last:border-0 hover:bg-hover/40"
                       >
                         <UsersIcon className="size-4 shrink-0 text-muted-foreground" />
                         <div className="min-w-0 flex-1">
@@ -527,6 +559,7 @@ export function AdminUsersPage() {
       <GroupDialog
         open={groupDialog.open}
         group={groupDialog.group}
+        groups={groups}
         users={users.filter((u) => u.is_active)}
         onOpenChange={(o) => setGroupDialog((d) => ({ ...d, open: o }))}
         onSaved={() => void load()}

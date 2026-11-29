@@ -232,6 +232,10 @@ class Group(Base):
     id = Column(Integer, primary_key=True)
     name = Column(String(80), nullable=False, unique=True)
     description = Column(Text)
+    # Obergruppe (Baum): Mitglieder dieser Gruppe gehoeren auch zu allen Obergruppen
+    parent_id = Column(
+        Integer, ForeignKey("groups.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     def __repr__(self):
         return f"<Group(id={self.id}, name='{self.name}')>"

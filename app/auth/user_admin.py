@@ -292,6 +292,7 @@ def _group_row(g: Group, member_ids: list[int]) -> dict:
         "id": g.id,
         "name": g.name,
         "description": g.description or "",
+        "parent_id": g.parent_id,
         "member_ids": sorted(member_ids),
     }
 
@@ -319,10 +320,33 @@ def _check_group_name(db, name: str, exclude_id: int | None = None) -> str:
     return name
 
 
-def create_group(name: str, description: str = "") -> dict:
+def _check_parent(db, parent_id, group_id: int | None = None) -> int | None:
+    """Obergruppe pruefen: existiert, nicht die Gruppe selbst oder eine ihrer Untergruppen (kein Zyklus)."""
+    if parent_id is None:
+        return None
+    try:
+        parent_id = int(parent_id)
+    except (TypeError, ValueError):
+        raise AdminError("Ungültige Obergruppe") from None
+    if not db.query(Group).filter_by(id=parent_id).first():
+        raise AdminError("Obergruppe nicht gefunden", 404)
+    if group_id is not None:
+        parents = dict(db.query(Group.id, Group.parent_id))
+        node, seen = parent_id, set()
+        while node is not None and node not in seen:
+            if node == group_id:
+                raise AdminError("Eine Gruppe kann nicht unter sich selbst oder ihrer Untergruppe liegen")
+            seen.add(node)
+            node = parents.get(node)
+    return parent_id
+
+
+def create_group(name: str, description: str = "", parent_id: int | None = None) -> dict:
     with get_db_service().session_scope() as db:
         g = Group(
-            name=_check_group_name(db, name), description=(description or "").strip()
+            name=_check_group_name(db, name),
+            description=(description or "").strip(),
+            parent_id=_check_parent(db, parent_id),
         )
         db.add(g)
         db.commit()
@@ -346,6 +370,8 @@ def update_group(group_id: int, data: dict) -> dict:
             g.name = _check_group_name(db, data["name"], exclude_id=group_id)
         if "description" in data:
             g.description = (data["description"] or "").strip()
+        if "parent_id" in data:
+            g.parent_id = _check_parent(db, data["parent_id"], group_id)
         db.commit()
         from app.auth import audit
 
@@ -394,6 +420,10 @@ def delete_group(group_id: int) -> None:
         if not g:
             raise AdminError("Gruppe nicht gefunden", 404)
         db.query(GroupMember).filter_by(group_id=group_id).delete()
+        # Untergruppen ruecken zur Obergruppe der geloeschten Gruppe auf
+        db.query(Group).filter_by(parent_id=group_id).update(
+            {"parent_id": g.parent_id}, synchronize_session=False
+        )
         db.delete(g)
         db.commit()
         from app.auth import audit

@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { api, errorMessage } from "@/lib/api";
+import { groupTree } from "@/lib/groups";
 import type { AccessInfo, AccessLevel, Grant, Principals } from "@/lib/types";
 
 interface AccessDialogProps {
@@ -215,9 +216,9 @@ export function AccessDialog({
                     {available.groups.length > 0 ? (
                       <SelectGroup>
                         <SelectLabel>Gruppen</SelectLabel>
-                        {available.groups.map((g) => (
+                        {groupTree(available.groups).map(({ group: g, path }) => (
                           <SelectItem key={g.id} value={`group:${g.id}`}>
-                            {g.name}
+                            {path}
                           </SelectItem>
                         ))}
                       </SelectGroup>

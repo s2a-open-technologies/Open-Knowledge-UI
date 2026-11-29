@@ -104,7 +104,7 @@ def groups_list(_user: Admin):
 @router.post("/groups", response_model=Group, status_code=201)
 def groups_create(_user: Admin, body: GroupCreate | None = None):
     body = body or GroupCreate()
-    return user_admin.create_group(body.name, body.description)
+    return user_admin.create_group(body.name, body.description, body.parent_id)
 
 
 @router.patch("/groups/{group_id}", response_model=Group)
@@ -137,7 +137,10 @@ def principals(_user: Editor):
             for u in user_admin.list_users()
             if u["is_active"]
         ],
-        "groups": [{"id": g["id"], "name": g["name"]} for g in user_admin.list_groups()],
+        "groups": [
+            {"id": g["id"], "name": g["name"], "parent_id": g["parent_id"]}
+            for g in user_admin.list_groups()
+        ],
     }
 
 

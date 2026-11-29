@@ -54,17 +54,20 @@ class Group(BaseModel):
     id: int
     name: str
     description: str = ""
+    parent_id: int | None = None
     member_ids: list[int] = []
 
 
 class GroupCreate(BaseModel):
     name: str = ""
     description: str = ""
+    parent_id: int | None = None
 
 
 class GroupUpdate(BaseModel):
     name: str | None = None
     description: str | None = None
+    parent_id: int | None = None
 
 
 class GroupMembers(BaseModel):
@@ -80,6 +83,7 @@ class PrincipalUser(BaseModel):
 class PrincipalGroup(BaseModel):
     id: int
     name: str
+    parent_id: int | None = None
 
 
 class Principals(BaseModel):

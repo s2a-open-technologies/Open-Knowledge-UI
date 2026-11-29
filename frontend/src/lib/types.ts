@@ -246,12 +246,13 @@ export interface Group {
   id: number;
   name: string;
   description: string;
+  parent_id?: number | null;
   member_ids: number[];
 }
 
 export interface Principals {
   users: { id: number; name: string; username: string }[];
-  groups: { id: number; name: string }[];
+  groups: { id: number; name: string; parent_id?: number | null }[];
 }
 
 export type AccessLevel = "read" | "write";
