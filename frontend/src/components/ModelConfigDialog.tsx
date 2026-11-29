@@ -32,6 +32,46 @@ const PARAM_FIELDS = [
   { key: "num_ctx", label: "Kontext (num_ctx)", hint: "Ollama" },
 ] as const;
 
+type OverrideGroup = "prompt" | "web" | "vision" | "params" | "knowledge";
+const NO_OVERRIDES: Record<OverrideGroup, boolean> = {
+  prompt: false,
+  web: false,
+  vision: false,
+  params: false,
+  knowledge: false,
+};
+const GROUP_FIELDS: Record<OverrideGroup, string[]> = {
+  prompt: ["system_prompt"],
+  web: ["web_search"],
+  vision: ["vision"],
+  params: ["params"],
+  knowledge: ["knowledge_ids", "allow_extra_knowledge"],
+};
+const overrideFields = (own: Record<OverrideGroup, boolean>) =>
+  (Object.keys(own) as OverrideGroup[]).filter((g) => own[g]).flatMap((g) => GROUP_FIELDS[g]);
+
+/** Schalter "Eigener Wert" eines Bereichs bei verknüpften Klonen; aus = erbt vom Original. */
+function InheritToggle({
+  group,
+  own,
+  setOwn,
+  parent,
+  from,
+}: {
+  group: OverrideGroup;
+  own: Record<OverrideGroup, boolean>;
+  setOwn: (v: Record<OverrideGroup, boolean>) => void;
+  parent: string;
+  from?: string;
+}) {
+  return (
+    <label className="flex items-center justify-between gap-3 rounded-lg bg-surface-muted px-3 py-1.5 text-xs text-white">
+      <span>{own[group] ? "Eigener Wert" : `Erbt von „${from ?? parent}“`}</span>
+      <Switch checked={own[group]} onCheckedChange={(v) => setOwn({ ...own, [group]: v })} aria-label="Eigener Wert" />
+    </label>
+  );
+}
+
 const THINKING = ["none", "low", "medium", "high", "max"];
 const DEFAULT_THINKING = "default";
 
@@ -66,6 +106,11 @@ export function ModelConfigDialog({
   const [knowledgeIds, setKnowledgeIds] = useState<number[]>([]);
   const [allowExtra, setAllowExtra] = useState(true);
   const [busy, setBusy] = useState(false);
+  // Verknüpfter Klon: je Bereich "eigener Wert" (sonst erbt er vom Original)
+  const [own, setOwn] = useState<Record<OverrideGroup, boolean>>(NO_OVERRIDES);
+  const linked = model?.config?.linked ?? false;
+  const parentName = model?.config?.parent_name ?? "Original";
+  const inherits = (g: OverrideGroup) => linked && !own[g];
   // Eingabe-Budget = Kontext − Ausgabe; Compaction ab (100 − Luft) % davon
   const budgetInfo = (() => {
     const pick = (key: "num_ctx" | "max_tokens") => {
@@ -103,6 +148,14 @@ export function ModelConfigDialog({
     setThinking(cfg?.params?.thinking ?? DEFAULT_THINKING);
     setKnowledgeIds(cfg?.knowledge_ids ?? []);
     setAllowExtra(cfg?.allow_extra_knowledge ?? true);
+    const set = new Set(cfg?.overrides ?? []);
+    setOwn({
+      prompt: set.has("system_prompt"),
+      web: set.has("web_search"),
+      vision: set.has("vision"),
+      params: set.has("params"),
+      knowledge: set.has("knowledge_ids") || set.has("allow_extra_knowledge"),
+    });
   }, [model]);
 
   const save = async () => {
@@ -122,6 +175,7 @@ export function ModelConfigDialog({
         },
         knowledge_ids: knowledgeIds,
         allow_extra_knowledge: allowExtra,
+        ...(linked ? { overrides: overrideFields(own) } : {}),
       });
       toast.success("Modell gespeichert");
       onSaved();
@@ -143,7 +197,7 @@ export function ModelConfigDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {model?.is_clone ? "Klon konfigurieren" : "Modell konfigurieren"}
+            {linked ? "Verknüpften Klon konfigurieren" : model?.is_clone ? "Klon konfigurieren" : "Modell konfigurieren"}
           </DialogTitle>
           <DialogDescription>
             {model?.model_id} · {model?.connection_name}
@@ -170,6 +224,17 @@ export function ModelConfigDialog({
             <Switch id="mc-visible" checked={visible} onCheckedChange={setVisible} />
           </SettingRow>
 
+          {linked ? (
+            <p className="rounded-lg border border-border-base bg-surface px-3 py-2 text-xs text-muted-foreground">
+              Verknüpfter Klon von „{parentName}“: Bereiche mit „Erbt von …“ folgen Änderungen am Original. Mit „Eigener
+              Wert“ überschreibst du sie nur für diesen Klon.
+            </p>
+          ) : null}
+
+          <fieldset disabled={inherits("prompt")} className="min-w-0 space-y-2 border-0 p-0">
+            {linked ? (
+              <InheritToggle group="prompt" own={own} setOwn={setOwn} parent={parentName} from={model?.config?.inherited_from?.system_prompt} />
+            ) : null}
           <div className="space-y-1">
             <PromptField id="mc-prompt" label="Prompt" value={prompt} onChange={setPrompt} rows={8} />
             <p className="text-xs text-muted-foreground">
@@ -177,9 +242,14 @@ export function ModelConfigDialog({
               Die Regeln für Werkzeuge und Quellen sind fest eingebaut.
             </p>
           </div>
+          </fieldset>
 
           <section className="space-y-2">
             <h3 className="text-sm font-semibold">Werkzeuge</h3>
+            {linked ? (
+              <InheritToggle group="web" own={own} setOwn={setOwn} parent={parentName} from={model?.config?.inherited_from?.web_search} />
+            ) : null}
+            <fieldset disabled={inherits("web")} className="min-w-0 border-0 p-0">
             <SettingRow id="mc-web" label="Websuche (SearXNG)" hint={<>{webSearchAvailable
                     ? webSearchMasked
                       ? "Das Modell darf im Web recherchieren. Suchanfragen werden vorher durch den PII-Filter maskiert."
@@ -192,11 +262,17 @@ export function ModelConfigDialog({
                 onCheckedChange={setWebSearch}
               />
             </SettingRow>
+            </fieldset>
+            {linked ? (
+              <InheritToggle group="vision" own={own} setOwn={setOwn} parent={parentName} from={model?.config?.inherited_from?.vision} />
+            ) : null}
+            <fieldset disabled={inherits("vision")} className="min-w-0 border-0 p-0">
             <SettingRow id="mc-vision" label="Versteht Bilder" hint={<>Im Chat angehängte Bilder sieht das Modell selbst (zusätzlich zum gelesenen Text, der sie durchsuchbar macht).
                   Achtung: Der PII-Filter kann Bilder nicht schwärzen, sie gehen unverändert an dieses Modell. Nur einschalten, wenn das
                   Modell Bilder versteht und dafür vertrauenswürdig ist.</>}>
               <Switch id="mc-vision" checked={vision} onCheckedChange={setVision} />
             </SettingRow>
+            </fieldset>
           </section>
 
           <section className="space-y-2">
@@ -204,6 +280,10 @@ export function ModelConfigDialog({
             <p className="text-xs text-muted-foreground">
               Leere Felder verwenden den Standardwert (grau angezeigt).
             </p>
+            {linked ? (
+              <InheritToggle group="params" own={own} setOwn={setOwn} parent={parentName} from={model?.config?.inherited_from?.params} />
+            ) : null}
+            <fieldset disabled={inherits("params")} className="min-w-0 border-0 p-0">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {PARAM_FIELDS.map((f) => (
                 <div key={f.key} className="space-y-1">
@@ -249,6 +329,7 @@ export function ModelConfigDialog({
                 </Select>
               </div>
             </div>
+            </fieldset>
           </section>
 
           <section className="space-y-2">
@@ -256,6 +337,10 @@ export function ModelConfigDialog({
             <p className="text-xs text-muted-foreground">
               Dieses Wissen durchsucht das Modell immer. Ohne Auswahl gilt die Auswahl im Chat.
             </p>
+            {linked ? (
+              <InheritToggle group="knowledge" own={own} setOwn={setOwn} parent={parentName} from={model?.config?.inherited_from?.knowledge_ids} />
+            ) : null}
+            <fieldset disabled={inherits("knowledge")} className="min-w-0 space-y-2 border-0 p-0">
             {knowledgeIds.length > 0 ? (
               <label className="flex items-center justify-between gap-3 rounded-lg border border-border-base px-3 py-2 text-sm">
                 <span>
@@ -287,6 +372,7 @@ export function ModelConfigDialog({
                 ))}
               </div>
             )}
+            </fieldset>
           </section>
         </div>
 

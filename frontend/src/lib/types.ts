@@ -180,6 +180,13 @@ export interface ModelConfig {
   // Nutzer dürfen zusätzlich eigenes Knowledge wählen (Standard an); aus = nur Modell-Knowledge
   allow_extra_knowledge?: boolean;
   ref: string;
+  // Verknüpfter Klon: erbt vom Original, was er nicht in `overrides` selbst setzt
+  linked?: boolean;
+  parent_ref?: string | null;
+  parent_name?: string | null;
+  overrides?: string[];
+  // Feld -> Name des Modells, von dem der wirksame Wert kommt
+  inherited_from?: Record<string, string>;
 }
 
 export interface ModelEntry {

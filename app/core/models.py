@@ -205,6 +205,11 @@ class ModelConfig(Base):
     base_model = Column(String(255), nullable=False)
     name = Column(String(120))
     is_clone = Column(Boolean, nullable=False, default=False)
+    # Verknuepfter Klon: erbt von dieser Konfiguration alles, was er nicht in ``overrides`` ueberschreibt
+    parent_id = Column(
+        Integer, ForeignKey("model_configs.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    overrides = Column(Text)  # JSON-Liste der selbst gesetzten Felder (nur bei parent_id)
     visible = Column(Boolean, nullable=False, default=True)
     system_prompt = Column(Text)
     params = Column(Text)  # JSON-Objekt

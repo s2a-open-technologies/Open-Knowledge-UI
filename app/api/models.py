@@ -27,6 +27,7 @@ from app.api.errors import fail
 from app.api.schemas.common import Loose, Success
 from app.api.schemas.models import (
     CloneRequest,
+    UnlinkRequest,
     ConfigDeleted,
     Connection,
     ConnectionCreate,
@@ -225,6 +226,17 @@ def models_config_save(_user: ModelAdmin, body: ModelConfigSave | None = None):
 @router.delete("/models/config", response_model=ConfigDeleted)
 def models_config_delete(_user: ModelAdmin, ref: str = ""):
     try:
+        children = store.linked_children(ref)
+    except ValueError as e:
+        raise fail(str(e), 400)
+    if children:
+        raise fail(
+            "Von diesem Modell erben verknüpfte Klone: "
+            + ", ".join(f"„{c}“" for c in children)
+            + ". Löse zuerst deren Verknüpfung oder lösche sie.",
+            409,
+        )
+    try:
         deleted = store.delete_model_config(ref)
     except ValueError as e:
         raise fail(str(e), 400)
@@ -239,12 +251,24 @@ def models_clone(_user: ModelAdmin, body: CloneRequest | None = None):
     if not name:
         raise fail("Name erforderlich", 400)
     try:
-        clone = store.clone_model(body.ref, name)
+        clone = store.clone_model(body.ref, name, linked=body.linked)
     except ValueError as e:
         raise fail(str(e), 400)
     if not clone:
         raise fail("Modell oder Connection nicht gefunden", 404)
     return clone
+
+
+@router.post("/models/unlink", response_model=ModelConfig)
+def models_unlink(_user: ModelAdmin, body: UnlinkRequest | None = None):
+    """Macht einen verknüpften Klon eigenständig (die geerbten Werte werden zu eigenen)."""
+    try:
+        cfg = store.unlink_clone((body or UnlinkRequest()).ref)
+    except ValueError as e:
+        raise fail(str(e), 400)
+    if not cfg:
+        raise fail("Klon nicht gefunden", 404)
+    return cfg
 
 
 @router.put("/models/default", response_model=DefaultSet)

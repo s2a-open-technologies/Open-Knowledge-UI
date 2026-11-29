@@ -72,6 +72,12 @@ class ModelConfig(Loose):
     params: dict[str, Any]
     knowledge_ids: list[int] | None = None
     allow_extra_knowledge: bool
+    # Verknuepfter Klon: erbt vom Original, was nicht in ``overrides`` steht
+    linked: bool = False
+    parent_ref: str | None = None
+    parent_name: str | None = None
+    overrides: list[str] = []
+    inherited_from: dict[str, str] = {}
 
 
 class ModelConfigSave(BaseModel):
@@ -87,6 +93,8 @@ class ModelConfigSave(BaseModel):
     params: dict[str, Any] | None = None
     allow_extra_knowledge: bool | None = None
     knowledge_ids: list[int] | None = None
+    # Nur verknuepfte Klone: Felder, die der Klon selbst setzt (alle anderen erbt er)
+    overrides: list[str] | None = None
 
 
 class ModelList(Loose):
@@ -105,6 +113,12 @@ class ConfigDeleted(BaseModel):
 class CloneRequest(BaseModel):
     ref: str = ""
     name: str | None = None
+    # Verknuepft: erbt Aenderungen des Originals; sonst eigenstaendige Kopie
+    linked: bool = False
+
+
+class UnlinkRequest(BaseModel):
+    ref: str = ""
 
 
 class DefaultModel(BaseModel):

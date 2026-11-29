@@ -245,15 +245,20 @@ def parse_ref(ref: str) -> tuple[str, int, str | None]:
     raise ValueError(f"Ungültige Modell-Referenz: {ref!r}")
 
 
-def _config_dict(m: ModelConfig) -> dict:
+# Felder, die ein verknuepfter Klon vom Original erbt, solange er sie nicht selbst setzt
+INHERITABLE = (
+    "system_prompt",
+    "web_search",
+    "vision",
+    "allow_extra_knowledge",
+    "params",
+    "knowledge_ids",
+)
+MAX_CHAIN = 5  # Tiefe der Kette Klon -> Klon -> ... -> Original
+
+
+def _own_values(m: ModelConfig) -> dict:
     return {
-        "id": m.id,
-        "connection_id": m.connection_id,
-        "base_model": m.base_model,
-        "name": m.name or "",
-        "is_clone": bool(m.is_clone),
-        "visible": bool(m.visible),
-        "is_public": bool(m.is_public),
         "system_prompt": m.system_prompt or "",
         "web_search": bool(m.web_search),
         "vision": bool(m.vision),
@@ -262,6 +267,77 @@ def _config_dict(m: ModelConfig) -> dict:
         "allow_extra_knowledge": bool(m.allow_extra_knowledge)
         if m.allow_extra_knowledge is not None
         else True,
+    }
+
+
+def _overrides(m: ModelConfig) -> list[str]:
+    try:
+        raw = json.loads(m.overrides) if m.overrides else []
+    except ValueError:
+        raw = []
+    return [f for f in INHERITABLE if f in raw]
+
+
+def _chain(db, m: ModelConfig) -> list[ModelConfig]:
+    """Der Klon und seine Vorfahren (hoechstens ``MAX_CHAIN``, mit Zyklenschutz)."""
+    chain, seen = [m], {m.id}
+    while chain[-1].parent_id is not None and len(chain) < MAX_CHAIN:
+        nxt = db.get(ModelConfig, chain[-1].parent_id)
+        if nxt is None or nxt.id in seen:
+            break
+        chain.append(nxt)
+        seen.add(nxt.id)
+    return chain
+
+
+def _effective_values(db, m: ModelConfig) -> tuple[dict, dict]:
+    """(wirksame Werte, Herkunft je Feld: Name des Modells, von dem der Wert kommt)."""
+    chain = _chain(db, m)
+    values, source = {}, {}
+    for field in INHERITABLE:
+        for node in chain:
+            # Der letzte Vorfahre (ohne parent_id) setzt alles selbst, jeder andere nur seine Overrides
+            if node.parent_id is None or field in _overrides(node) or node is chain[-1]:
+                values[field] = _own_values(node)[field]
+                source[field] = node
+                break
+    return values, source
+
+
+def _config_dict(m: ModelConfig) -> dict:
+    from sqlalchemy.orm import object_session
+
+    db = object_session(m)
+    linked = m.parent_id is not None and db is not None
+    values = _own_values(m)
+    parent = None
+    inherited_from = {}
+    if linked:
+        values, source = _effective_values(db, m)
+        parent = db.get(ModelConfig, m.parent_id)
+        inherited_from = {
+            f: (n.name or n.base_model) for f, n in source.items() if n is not m
+        }
+    return {
+        "id": m.id,
+        "connection_id": m.connection_id,
+        "base_model": m.base_model,
+        "name": m.name or "",
+        "is_clone": bool(m.is_clone),
+        "visible": bool(m.visible),
+        "is_public": bool(m.is_public),
+        **values,
+        "linked": linked,
+        "parent_ref": (
+            make_clone_ref(parent.id)
+            if parent is not None and parent.is_clone
+            else make_base_ref(parent.connection_id, parent.base_model)
+        )
+        if parent is not None
+        else None,
+        "parent_name": (parent.name or parent.base_model) if parent is not None else None,
+        "overrides": _overrides(m) if linked else [],
+        "inherited_from": inherited_from,
         "ref": make_clone_ref(m.id)
         if m.is_clone
         else make_base_ref(m.connection_id, m.base_model),
@@ -296,6 +372,18 @@ _CLONED_FIELDS = (
 
 
 def _apply(m: ModelConfig, data: dict) -> None:
+    if m.parent_id is not None:
+        # Verknuepfter Klon: nur ueberschriebene Felder werden gespeichert, der Rest erbt
+        if "overrides" in data:
+            wanted = {f for f in (data["overrides"] or []) if f in INHERITABLE}
+            for gone in set(_overrides(m)) - wanted:
+                _reset_field(m, gone)
+            m.overrides = json.dumps(sorted(wanted))
+        data = {
+            k: v
+            for k, v in data.items()
+            if k not in INHERITABLE or k in _overrides(m)
+        }
     if "name" in data:
         name = (data["name"] or "").strip()
         if m.is_clone:
@@ -320,6 +408,20 @@ def _apply(m: ModelConfig, data: dict) -> None:
     if "knowledge_ids" in data:
         ids = data["knowledge_ids"]
         m.knowledge_ids = json.dumps(sorted({int(i) for i in ids})) if ids else None
+
+
+def _reset_field(m: ModelConfig, field: str) -> None:
+    """Eigenen Wert eines geerbten Feldes verwerfen."""
+    if field == "system_prompt":
+        m.system_prompt = ""
+    elif field in ("web_search", "vision"):
+        setattr(m, field, False)
+    elif field == "allow_extra_knowledge":
+        m.allow_extra_knowledge = True
+    elif field == "params":
+        m.params = None
+    elif field == "knowledge_ids":
+        m.knowledge_ids = None
 
 
 def save_model_config(ref: str, data: dict) -> dict | None:
@@ -353,11 +455,59 @@ def save_model_config(ref: str, data: dict) -> dict | None:
         return _config_dict(m)
 
 
-def clone_model(ref: str, name: str) -> dict | None:
-    """Legt einen Klon an; Prompt, Parameter und Knowledge werden uebernommen."""
+def clone_model(ref: str, name: str, linked: bool = False) -> dict | None:
+    """Legt einen Klon an.
+
+    ``linked=False``: eigenstaendige Kopie (Prompt, Parameter, Knowledge werden uebernommen).
+    ``linked=True``: verknuepfter Klon, der alles vom Original erbt, was er nicht selbst ueberschreibt;
+    ein Basismodell ohne Anpassung bekommt dafuer eine (leere) Konfigurationszeile.
+    """
     kind, key, model = parse_ref(ref)
     source = get_model_config(ref)
     with get_db_service().session_scope() as db:
+        if linked and kind == "base":
+            if not db.query(Connection).filter_by(id=key).first():
+                return None
+            parent = (
+                db.query(ModelConfig)
+                .filter_by(connection_id=key, base_model=model, is_clone=False)
+                .first()
+            )
+            if parent is None:
+                parent = ModelConfig(connection_id=key, base_model=model, is_clone=False)
+                db.add(parent)
+                db.flush()
+            m = ModelConfig(
+                connection_id=key,
+                base_model=model,
+                is_clone=True,
+                name=name.strip(),
+                visible=True,
+                is_public=False,
+                parent_id=parent.id,
+                overrides="[]",
+            )
+            db.add(m)
+            db.commit()
+            return _config_dict(m)
+        if linked:
+            if not source:
+                return None
+            if len(_chain(db, db.get(ModelConfig, key))) >= MAX_CHAIN:
+                raise ValueError("Die Kette verknüpfter Klone ist zu lang")
+            m = ModelConfig(
+                connection_id=source["connection_id"],
+                base_model=source["base_model"],
+                is_clone=True,
+                name=name.strip(),
+                visible=True,
+                is_public=False,
+                parent_id=key,
+                overrides="[]",
+            )
+            db.add(m)
+            db.commit()
+            return _config_dict(m)
         if kind == "clone":
             if not source:
                 return None
@@ -379,6 +529,36 @@ def clone_model(ref: str, name: str) -> dict | None:
             _apply(m, {k: source[k] for k in _CLONED_FIELDS if k in source})
         db.add(m)
         db.commit()
+        return _config_dict(m)
+
+
+def linked_children(ref: str) -> list[str]:
+    """Namen der verknuepften Klone, die von dieser Konfiguration erben."""
+    existing = get_model_config(ref)
+    if not existing:
+        return []
+    with get_db_service().session_scope(commit=False) as db:
+        return [
+            c.name or c.base_model
+            for c in db.query(ModelConfig).filter_by(parent_id=existing["id"])
+        ]
+
+
+def unlink_clone(ref: str) -> dict | None:
+    """Macht einen verknuepften Klon eigenstaendig: die wirksamen Werte werden zu eigenen."""
+    kind, key, _ = parse_ref(ref)
+    if kind != "clone":
+        return None
+    with get_db_service().session_scope() as db:
+        m = db.query(ModelConfig).filter_by(id=key, is_clone=True).first()
+        if m is None:
+            return None
+        if m.parent_id is not None:
+            values, _src = _effective_values(db, m)
+            m.parent_id = None
+            m.overrides = None
+            _apply(m, values)
+            db.commit()
         return _config_dict(m)
 
 
