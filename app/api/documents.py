@@ -399,7 +399,7 @@ def trigger_ingestion(knowledge: ScopedKnowledge, _body: KnowledgeBody | None = 
                 success=False,
             )
     except RuntimeError as e:
-        raise fail(str(e), 503)
+        raise internal_error("Das RAG-System ist noch nicht bereit", e, 503)
 
     status = runtime.state.ingestion_status
     if status["is_ingesting"]:

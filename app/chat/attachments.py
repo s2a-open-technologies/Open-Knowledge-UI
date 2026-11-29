@@ -26,6 +26,7 @@ Chat auffindbar ist.
 """
 
 import base64
+import os
 import re
 import shutil
 import threading
@@ -68,7 +69,7 @@ def _safe_id(value: str) -> str:
 
 
 def image_copy_path(session_id: str, attachment_id: str) -> Path:
-    return session_dir(session_id) / _safe_id(attachment_id) / IMAGE_COPY
+    return _inside(session_dir(session_id), _safe_id(attachment_id), IMAGE_COPY)
 
 
 def image_data_url(session_id: str, attachment_id: str) -> str | None:
@@ -82,8 +83,17 @@ def image_data_url(session_id: str, attachment_id: str) -> str | None:
         return None
 
 
+def _inside(base: Path | str, *parts: str) -> Path:
+    """Pfad unter ``base``; wirft ``ValueError``, wenn er per ``..`` oder Symlink daraus ausbricht."""
+    root = os.path.realpath(base)
+    full = os.path.realpath(os.path.join(root, *parts))
+    if full != root and not full.startswith(root + os.sep):
+        raise ValueError("Pfad ausserhalb des Anhang-Ordners")
+    return Path(full)
+
+
 def session_dir(session_id: str) -> Path:
-    return ATTACHMENTS_ROOT / _safe_id(session_id)
+    return _inside(ATTACHMENTS_ROOT, _safe_id(session_id))
 
 
 def start_attachment_ingestion(
@@ -95,9 +105,9 @@ def start_attachment_ingestion(
     db = get_db_service()
     attachment = db.create_attachment(session_id, filename, user_id)
 
-    folder = session_dir(session_id) / attachment.id
+    folder = _inside(session_dir(session_id), _safe_id(str(attachment.id)))
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / filename
+    path = _inside(folder, filename)
     file_storage.save(path)
     if is_image(filename):
         # Schon hier, damit die Frage nicht auf das Lesen des Bildes warten muss
