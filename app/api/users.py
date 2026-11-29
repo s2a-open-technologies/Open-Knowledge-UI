@@ -87,18 +87,20 @@ def users_list(_user: UserAdmin):
 @router.post("/users", response_model=AdminUser, status_code=201)
 def users_create(_user: UserAdmin, body: UserCreate | None = None):
     body = body or UserCreate()
-    return user_admin.create_user(body.username, body.display_name, body.password, body.role)
+    return user_admin.create_user(
+        body.username, body.display_name, body.password, body.role, actor=_user
+    )
 
 
 @router.patch("/users/{user_id}", response_model=AdminUser)
 def users_update(user_id: int, user: UserAdmin, body: UserUpdate | None = None):
     data = body.model_dump(exclude_unset=True) if body else {}
-    return user_admin.update_user(user_id, user["id"], data)
+    return user_admin.update_user(user_id, user["id"], data, actor=user)
 
 
 @router.delete("/users/{user_id}", response_model=Success)
 def users_delete(user_id: int, user: UserAdmin):
-    session_ids = user_admin.delete_user(user_id, user["id"])
+    session_ids = user_admin.delete_user(user_id, user["id"], actor=user)
     for sid in session_ids:
         cleanup_session_attachments(sid, runtime.state.client)
     return Success()
@@ -117,12 +119,14 @@ def groups_list(_user: GroupAdmin):
 @router.post("/groups", response_model=Group, status_code=201)
 def groups_create(_user: GroupAdmin, body: GroupCreate | None = None):
     body = body or GroupCreate()
-    return user_admin.create_group(body.name, body.description, body.parent_id)
+    return user_admin.create_group(body.name, body.description, body.parent_id, actor=_user)
 
 
 @router.patch("/groups/{group_id}", response_model=Group)
 def groups_update(group_id: int, _user: GroupAdmin, body: GroupUpdate | None = None):
-    return user_admin.update_group(group_id, body.model_dump(exclude_unset=True) if body else {})
+    return user_admin.update_group(
+        group_id, body.model_dump(exclude_unset=True) if body else {}, actor=_user
+    )
 
 
 @router.delete("/groups/{group_id}", response_model=Success)
@@ -133,7 +137,9 @@ def groups_delete(group_id: int, _user: GroupAdmin):
 
 @router.put("/groups/{group_id}/members", response_model=Group)
 def groups_set_members(group_id: int, _user: GroupAdmin, body: GroupMembers | None = None):
-    return user_admin.set_group_members(group_id, (body or GroupMembers()).user_ids)
+    return user_admin.set_group_members(
+        group_id, (body or GroupMembers()).user_ids, actor=_user
+    )
 
 
 # =============================================================================
@@ -143,7 +149,7 @@ def groups_set_members(group_id: int, _user: GroupAdmin, body: GroupMembers | No
 
 @router.put("/groups/{group_id}/roles", response_model=Group)
 def groups_set_roles(group_id: int, _user: GroupAdmin, body: GroupRoles | None = None):
-    return roles.set_group_roles(group_id, (body or GroupRoles()).role_ids)
+    return roles.set_group_roles(group_id, (body or GroupRoles()).role_ids, actor=_user)
 
 
 # =============================================================================
@@ -170,12 +176,14 @@ def roles_list(_user: AdminPanel):
 @router.post("/roles", response_model=Role, status_code=201)
 def roles_create(_user: RoleAdmin, body: RoleCreate | None = None):
     body = body or RoleCreate()
-    return roles.create_role(body.name, body.description, body.permissions)
+    return roles.create_role(body.name, body.description, body.permissions, actor=_user)
 
 
 @router.patch("/roles/{role_id}", response_model=Role)
 def roles_update(role_id: int, _user: RoleAdmin, body: RoleUpdate | None = None):
-    return roles.update_role(role_id, body.model_dump(exclude_unset=True) if body else {})
+    return roles.update_role(
+        role_id, body.model_dump(exclude_unset=True) if body else {}, actor=_user
+    )
 
 
 @router.delete("/roles/{role_id}", response_model=Success)

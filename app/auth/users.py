@@ -58,8 +58,8 @@ _failures_lock = threading.Lock()
 _DUMMY_HASH = generate_password_hash("dummy-nicht-verwendet")
 
 
-def has_permission(user: dict, permission: str) -> bool:
-    """Hat das Konto das Recht? ``user["permissions"]`` kommt aus ``get_user``; Dicts ohne diese
+def permissions_of(user: dict) -> set[str]:
+    """Wirksame Rechte des Kontos. ``user["permissions"]`` kommt aus ``get_user``; Dicts ohne diese
     Liste (z. B. aus Tests) werden aus ihrer Rolle bzw. der Datenbank aufgeloest."""
     perms = user.get("permissions")
     if perms is None:
@@ -67,7 +67,11 @@ def has_permission(user: dict, permission: str) -> bool:
             perms = rbac.effective_permissions(
                 db, user.get("role") or "", user.get("id") or 0
             )
-    return permissions.allows(perms, permission)
+    return set(perms)
+
+
+def has_permission(user: dict, permission: str) -> bool:
+    return permissions.allows(permissions_of(user), permission)
 
 
 def _user_dict(u: User, db=None) -> dict:

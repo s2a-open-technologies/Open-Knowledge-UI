@@ -66,6 +66,32 @@ def _role_permissions(db, role_ids: set[int]) -> set[str]:
     }
 
 
+def role_permission_set(db, role_names=(), role_ids=()) -> set[str]:
+    """Rechte der genannten Rollen (nach Name und/oder ID); eingebaute Rollen auch ohne Tabellenzeile."""
+    ids = set(role_ids)
+    names = set(role_names)
+    if names:
+        ids |= {r.id for r in db.query(Role).filter(Role.name.in_(names))}
+    found = _role_permissions(db, ids)
+    for name in names:
+        if name in permissions.BUILTIN:
+            found |= set(permissions.BUILTIN[name])
+    return found
+
+
+def group_inherited_permissions(db, group_id: int | None) -> set[str]:
+    """Rechte, die Mitglieder der Gruppe durch deren Rollen und die der Obergruppen bekommen."""
+    if group_id is None:
+        return set()
+    parents = dict(db.query(Group.id, Group.parent_id))
+    chain, node = [], group_id
+    while node is not None and node not in chain:
+        chain.append(node)
+        node = parents.get(node)
+    role_ids = {r.role_id for r in db.query(GroupRole).filter(GroupRole.group_id.in_(chain))}
+    return _role_permissions(db, role_ids)
+
+
 def effective_permissions(db, role_name: str, user_id: int) -> set[str]:
     """Rechte der direkten Rolle plus die der Rollen aller wirksamen Gruppen.
 

@@ -131,3 +131,69 @@ def test_group_write_rule_follows_the_permission(db):
     assert not access.can_access_knowledge(get_user(ina["id"]), kb["id"], "write")
     roles.set_group_roles(group["id"], [role["id"]])
     assert access.can_access_knowledge(get_user(ina["id"]), kb["id"], "write")
+
+
+# --- Rechteausweitung: vergeben darf nur, was man selbst hat ----------------------------------
+
+
+def _limited(db, name, perms):
+    roles.create_role(name, "", perms)
+    user = add_user(db, name.lower().replace(" ", ""), name)
+    return get_user(user["id"])
+
+
+def test_group_admin_cannot_hand_out_roles_beyond_own_rights(app, db):
+    gina = _limited(db, "Gruppenwart", ["groups.manage", "admin.panel"])
+    admin_role = next(r for r in roles.list_roles() if r["name"] == "admin")
+    group = user_admin.create_group("Zielgruppe")
+    c = client_for(app, gina)
+    denied = c.put(f"/api/groups/{group['id']}/roles", json={"role_ids": [admin_role["id"]]})
+    assert denied.status_code == 403
+    assert get_user(gina["id"])["permissions"] == ["admin.panel", "groups.manage"]
+
+
+def test_group_admin_cannot_join_a_group_with_more_rights_or_hang_under_one(app, db):
+    gina = _limited(db, "Gruppenwart", ["groups.manage", "admin.panel"])
+    admin_role = next(r for r in roles.list_roles() if r["name"] == "admin")
+    boss = user_admin.create_group("Chefs")
+    roles.set_group_roles(boss["id"], [admin_role["id"]])  # intern, ohne Handelnden
+    c = client_for(app, gina)
+    assert c.put(f"/api/groups/{boss['id']}/members", json={"user_ids": [gina["id"]]}).status_code == 403
+    mine = user_admin.create_group("Meine")
+    assert c.patch(f"/api/groups/{mine['id']}", json={"parent_id": boss["id"]}).status_code == 403
+    assert c.post("/api/groups", json={"name": "Unter Chefs", "parent_id": boss["id"]}).status_code == 403
+
+
+def test_user_admin_cannot_promote_or_take_over_stronger_accounts(app, db):
+    uwe = _limited(db, "Kontowart", ["users.manage", "admin.panel"])
+    c = client_for(app, uwe)
+    victim = add_user(db, "opfer", "user")
+    assert c.patch(f"/api/users/{victim['id']}", json={"role": "admin"}).status_code == 403
+    assert c.post(
+        "/api/users",
+        json={"username": "neuer", "password": "Passwort123!", "role": "admin"},
+    ).status_code == 403
+    assert c.patch("/api/users/1", json={"password": "Neues-Passwort1!"}).status_code == 403  # Admin-Konto
+    assert c.delete("/api/users/1").status_code == 403
+    ok = c.patch(f"/api/users/{victim['id']}", json={"role": "editor"})  # Rolle mit Rechten, die er hat? nein
+    assert ok.status_code == 403  # editor hat knowledge.share, das Kontowart nicht besitzt
+
+
+def test_role_admin_cannot_craft_roles_beyond_own_rights(app, db):
+    rita = _limited(db, "Rollenwart", ["roles.manage", "admin.panel"])
+    c = client_for(app, rita)
+    assert c.post("/api/roles", json={"name": "Super", "permissions": ["users.manage"]}).status_code == 403
+    mine = c.post("/api/roles", json={"name": "Klein", "permissions": ["admin.panel"]})
+    assert mine.status_code == 201
+    assert c.patch(f"/api/roles/{mine.json()['id']}", json={"permissions": ["settings.manage"]}).status_code == 403
+    other = roles.create_role("Mächtig", "", ["users.manage"])
+    assert c.patch(f"/api/roles/{other['id']}", json={"description": "x"}).status_code == 403
+
+
+def test_a_full_admin_may_grant_everything(app, db):
+    admin = client_for(app, get_user(1))
+    admin_role = next(r for r in roles.list_roles() if r["name"] == "admin")
+    group = admin.post("/api/groups", json={"name": "Alle"}).json()
+    assert admin.put(f"/api/groups/{group['id']}/roles", json={"role_ids": [admin_role["id"]]}).status_code == 200
+    made = admin.post("/api/users", json={"username": "zweiter", "password": "Passwort123!", "role": "admin"})
+    assert made.status_code == 201

@@ -19,7 +19,8 @@
 """Rollen verwalten: anlegen, aendern, loeschen und Gruppen zuordnen (``roles.manage``/``groups.manage``)."""
 
 from app.auth import audit, permissions
-from app.auth.user_admin import AdminError
+from app.auth import rbac
+from app.auth.user_admin import AdminError, ensure_can_grant
 from app.core.database_service import get_db_service
 from app.core.models import Group, GroupRole, Role, RolePermission, User
 
@@ -74,8 +75,11 @@ def _check_permissions(values) -> list[str]:
     return wanted
 
 
-def create_role(name: str, description: str = "", perms=None) -> dict:
+def create_role(
+    name: str, description: str = "", perms=None, actor: dict | None = None
+) -> dict:
     with get_db_service().session_scope() as db:
+        ensure_can_grant(actor, set(_check_permissions(perms)), "diese Rechte")
         role = Role(
             name=_check_name(db, name), description=(description or "").strip(), builtin=False
         )
@@ -90,13 +94,17 @@ def create_role(name: str, description: str = "", perms=None) -> dict:
         return _row(db, role)
 
 
-def update_role(role_id: int, data: dict) -> dict:
+def update_role(role_id: int, data: dict, actor: dict | None = None) -> dict:
     with get_db_service().session_scope() as db:
         role = db.query(Role).filter_by(id=role_id).first()
         if not role:
             raise AdminError("Rolle nicht gefunden", 404)
         if role.builtin:
             raise AdminError("Eingebaute Rollen lassen sich nicht ändern", 409)
+        # Eine Rolle mit mehr Rechten, als der Handelnde hat, laesst er nicht anfassen
+        ensure_can_grant(
+            actor, rbac.role_permission_set(db, role_ids=[role_id]), "die Rechte dieser Rolle"
+        )
         if "name" in data:
             new = _check_name(db, data["name"], exclude_id=role_id)
             if new != role.name:
@@ -108,6 +116,7 @@ def update_role(role_id: int, data: dict) -> dict:
             role.description = (data["description"] or "").strip()
         if "permissions" in data:
             wanted = _check_permissions(data["permissions"])
+            ensure_can_grant(actor, set(wanted), "diese Rechte")
             db.query(RolePermission).filter_by(role_id=role_id).delete()
             for p in wanted:
                 db.add(RolePermission(role_id=role_id, permission=p))
@@ -139,7 +148,7 @@ def delete_role(role_id: int) -> None:
         )
 
 
-def set_group_roles(group_id: int, role_ids: list[int]) -> dict:
+def set_group_roles(group_id: int, role_ids: list[int], actor: dict | None = None) -> dict:
     """Ersetzt die Rollen einer Gruppe; liefert die Gruppenzeile (``user_admin.list_groups``-Form)."""
     from app.auth import user_admin
 
@@ -152,6 +161,11 @@ def set_group_roles(group_id: int, role_ids: list[int]) -> dict:
             raise AdminError("Ungültige Rollen-IDs") from None
         if {r.id for r in db.query(Role).filter(Role.id.in_(wanted))} != wanted:
             raise AdminError("Mindestens eine Rolle existiert nicht")
+        # Nur neu hinzukommende Rollen muessen zu den eigenen Rechten passen
+        present = {r.role_id for r in db.query(GroupRole).filter_by(group_id=group_id)}
+        ensure_can_grant(
+            actor, rbac.role_permission_set(db, role_ids=wanted - present), "diese Rollen"
+        )
         db.query(GroupRole).filter_by(group_id=group_id).delete()
         for rid in sorted(wanted):
             db.add(GroupRole(group_id=group_id, role_id=rid))
