@@ -58,9 +58,8 @@ class TaskLLM:
                 return registry.resolve_model(None)
             raise
 
-    @property
-    def llm(self):
-        """Nicht-streamendes LLM der Aufgabe (nach Aenderungen neu gebaut)."""
+    def _resolved(self):
+        """Aufgeloestes Modell der Aufgabe (Auswahl, sonst Standardmodell), frisch aus der Datenbank."""
         cfg = self._config()
         ref = cfg["model_ref"]
         if not ref and self.task in ("tables", "images"):
@@ -71,7 +70,17 @@ class TaskLLM:
             )[
                 "model_ref"
             ]  # Tabellen und Chat-Bilder brauchen ein Bildmodell: wie die Bildbeschreibung
-        resolved = self._resolve(ref)
+        return cfg, self._resolve(ref)
+
+    @property
+    def vision_model(self) -> str:
+        """Modell-ID, mit der die Aufgabe gerade laeuft (loest auf, baut aber kein LLM)."""
+        return self._resolved()[1].model_id
+
+    @property
+    def llm(self):
+        """Nicht-streamendes LLM der Aufgabe (nach Aenderungen neu gebaut)."""
+        cfg, resolved = self._resolved()
         params = {**resolved.params, "thinking": "none"}
         if cfg["temperature"] is not None:
             params["temperature"] = cfg["temperature"]
@@ -87,10 +96,7 @@ class TaskLLM:
                 streaming=False,
             )
             self._signature = signature
-            self.vision_model = resolved.model_id
         return self._llm
-
-    vision_model = ""
 
     def generate_image_message(
         self, image: str, instruction: str | None = None
@@ -122,7 +128,7 @@ class TaskLLM:
 
     def generate(self, message: HumanMessage) -> str:
         """Generiert den Text mit VISION-Modell (für Bilder)"""
-        llm = self.llm  # loest das Modell auf und setzt vision_model
+        llm = self.llm  # baut das LLM bei Bedarf neu
         start_time = time.time()
         phase_logger.log_phase(
             Phase.LLM_CALL, f"LLM-Call gestartet | Model: {self.vision_model}"

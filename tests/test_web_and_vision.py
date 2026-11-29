@@ -223,6 +223,7 @@ def test_vision_and_context_use_separate_models_and_parameters(app, db, monkeypa
         lambda *a, **k: built.append((a[2], a[3])) or real(*a, **k),
     )
     vision, context = local_llm.TaskLLM("vision"), local_llm.TaskLLM("context")
+    vision.llm, context.llm  # das LLM wird erst beim ersten Zugriff gebaut
 
     assert (
         built[0][0] == "m2"
