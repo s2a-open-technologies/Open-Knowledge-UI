@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from app.ingest import table_merge as tm
 from app.ingest import prompts, tasks
 from app.ingest import table_vision as tv
 from app.llm import connections as store
@@ -267,9 +268,10 @@ def test_migration_0031_matches_the_seed_and_runs_up_down_up(tmp_path):
     ] == str(prompts.TABLES_MAX_ROW_DEVIATION)
 
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{tmp_path / 'm.db'}"}
-    run = lambda *a: subprocess.run(
-        [sys.executable, "-m", "alembic", *a], env=env, check=True, capture_output=True
-    )
+    def run(*a):
+        return subprocess.run(
+            [sys.executable, "-m", "alembic", *a], env=env, check=True, capture_output=True
+        )
     run("upgrade", "head")
     run("downgrade", "0030")
     run("upgrade", "head")
@@ -362,8 +364,6 @@ def test_word_tables_and_a_disabled_task_never_call_the_model(db, monkeypatch):
 
 
 # --- Tabellen ueber Seitengrenzen ------------------------------------------------------------------
-
-from app.ingest import table_merge as tm
 
 HEAD = ["Nr", "Name", "Wert"]
 

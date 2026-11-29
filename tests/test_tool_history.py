@@ -1,7 +1,5 @@
-from tests.web import chat_ws
-
-# ruff: noqa: F811  (Fixtures aus anderen Testmodulen werden importiert und als Argument genutzt)
 """Werkzeug-Aufrufe im Chat-Verlauf: live entmaskiert, gespeichert maskiert (app/routes.py:tools_block)."""
+# ruff: noqa: F811  (Fixtures aus anderen Testmodulen werden importiert und als Argument genutzt)
 
 import json
 
@@ -9,6 +7,7 @@ from app.chat import compaction
 from app.chat.service import MAX_TOOL_BLOCKS, MAX_TOOL_CHARS, tools_block
 from tests.test_access import add_user, client_for
 from tests.test_pii_session import app, guard, setup_chat  # noqa: F401
+from tests.web import chat_ws
 
 
 class ToolMessageLike:

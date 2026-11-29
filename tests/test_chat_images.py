@@ -1,7 +1,5 @@
-from tests.web import chat_ws
-
-# ruff: noqa: F811  (Fixtures aus anderen Testmodulen werden importiert und als Argument genutzt)
 """Bilder im Chat: als Text lesen (app/ingest/image_text.py) und direkt an Modelle mit Bildverstaendnis."""
+# ruff: noqa: F811  (Fixtures aus anderen Testmodulen werden importiert und als Argument genutzt)
 
 import base64
 import importlib.util
@@ -22,6 +20,7 @@ from app.llm import connections as store
 from tests.test_access import add_user, app, client_for, conn  # noqa: F401
 from tests.test_ingest import FakeDense, FakeSparse, no_enrichment, qd  # noqa: F401
 from tests.test_web_and_vision import ADMIN, put_tasks
+from tests.web import chat_ws
 
 
 def png_bytes(size=(60, 30), color="white", mode="RGB"):
@@ -366,9 +365,10 @@ def test_migration_0032_matches_the_seed_and_0033_runs_up_down_up(tmp_path):
     assert set(tasks.TASKS) == {"vision", "context", "tables", "images"}
 
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{tmp_path / 'm.db'}"}
-    run = lambda *a: subprocess.run(
-        [sys.executable, "-m", "alembic", *a], env=env, check=True, capture_output=True
-    )
+    def run(*a):
+        return subprocess.run(
+            [sys.executable, "-m", "alembic", *a], env=env, check=True, capture_output=True
+        )
     run("upgrade", "head")
     run("downgrade", "0031")
     run("upgrade", "head")

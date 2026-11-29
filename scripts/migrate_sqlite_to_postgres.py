@@ -49,9 +49,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import sqlalchemy as sa
+import sqlalchemy as sa  # noqa: E402  (sys.path bzw. Umgebung muss vorher gesetzt sein)
 
-from app.core.models import Base
+from app.core.models import Base  # noqa: E402  (sys.path bzw. Umgebung muss vorher gesetzt sein)
 
 BATCH = 500
 

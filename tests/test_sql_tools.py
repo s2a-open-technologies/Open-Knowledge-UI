@@ -196,7 +196,8 @@ def test_sql_tools_only_appear_with_a_sql_knowledge():
             self.name = name
 
     allt = [T(n) for n in (*KNOWLEDGE_TOOLS, *SQL_TOOLS, "web_search_tool")]
-    names = lambda ts: {t.name for t in ts}
+    def names(ts):
+        return {t.name for t in ts}
     assert names(select_tools(allt, True, True)) == names(allt)
     assert names(select_tools(allt, True)) == names(allt) - SQL_TOOLS
     assert (

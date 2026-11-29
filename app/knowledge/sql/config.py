@@ -174,7 +174,9 @@ def validate(cfg: SqlConfig) -> None:
 
 
 def same_target(a: SqlConfig, b: SqlConfig) -> bool:
-    key = lambda c: (c.dialect, c.host, c.instance, c.port, c.database, c.user)
+    def key(c: SqlConfig) -> tuple:
+        return (c.dialect, c.host, c.instance, c.port, c.database, c.user)
+
     return key(a) == key(b)
 
 

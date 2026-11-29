@@ -636,9 +636,10 @@ def test_migration_0035_seeds_the_limits_and_runs_up_down_up(tmp_path):
         "PII_FILTER_MAX_CHARS": "12000",
     }
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{tmp_path / 'm.db'}"}
-    run = lambda *a: subprocess.run(
-        [sys.executable, "-m", "alembic", *a], env=env, check=True, capture_output=True
-    )
+    def run(*a):
+        return subprocess.run(
+            [sys.executable, "-m", "alembic", *a], env=env, check=True, capture_output=True
+        )
     run("upgrade", "head")
     run("downgrade", "0034")
     run("upgrade", "head")
