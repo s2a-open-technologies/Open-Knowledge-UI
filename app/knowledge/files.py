@@ -168,13 +168,12 @@ def list_data_files(data_dir: Path | None = None) -> list[dict[str, Any]]:
 
 def delete_data_file(filename: str, data_dir: Path | None = None) -> bool:
     """Löscht eine strukturierte Datei sicher aus dem DATA_DIR."""
-    data_dir = (Path(data_dir) if data_dir is not None else get_data_dir()).resolve()
-    name = os.path.basename(filename)
-    file_path = (data_dir / name).resolve()
-    if (
-        not file_path.is_relative_to(data_dir)
-        or file_path.suffix.lower() not in STRUCTURED_EXTS
-    ):
+    base = os.path.realpath(Path(data_dir) if data_dir is not None else get_data_dir())
+    full = os.path.realpath(os.path.join(base, os.path.basename(filename)))
+    if not full.startswith(base + os.sep):
+        return False
+    file_path = Path(full)
+    if file_path.suffix.lower() not in STRUCTURED_EXTS:
         return False
     if file_path.is_file():
         file_path.unlink()

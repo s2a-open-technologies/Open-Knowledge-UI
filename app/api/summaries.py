@@ -25,7 +25,7 @@ from pathlib import Path
 from fastapi import APIRouter
 from fastapi.responses import FileResponse, Response
 
-from app.api.errors import ApiError, fail
+from app.api.errors import ApiError, fail, internal_error
 from app.api.schemas.common import Success
 from app.api.schemas.summaries import SummaryContent, SummaryFile, SummarySave
 from app.auth.auth import CurrentUser
@@ -95,8 +95,7 @@ def download_summary_docx(filename: str, user: CurrentUser):
     try:
         data = summaries_store.markdown_to_docx(file_path.read_text(encoding="utf-8"))
     except Exception as e:
-        logger.error(f"DOCX-Export von {filename} fehlgeschlagen: {e}")
-        raise ApiError(500, f"Fehler beim Erzeugen der DOCX-Datei: {e!s}")
+        raise internal_error("Die DOCX-Datei konnte nicht erzeugt werden", e)
     name = file_path.with_suffix(".docx").name
     from urllib.parse import quote
 
@@ -118,7 +117,7 @@ def read_summary(filename: str, user: CurrentUser):
     try:
         content = file_path.read_text(encoding="utf-8")
     except Exception as e:
-        raise ApiError(500, f"Fehler beim Lesen: {e!s}")
+        raise internal_error("Die Datei konnte nicht gelesen werden", e)
 
     return {"filename": filename, "content": content}
 
@@ -133,7 +132,7 @@ def save_summary(filename: str, user: CurrentUser, body: SummarySave | None = No
         file_path.parent.mkdir(parents=True, exist_ok=True)
         file_path.write_text((body or SummarySave()).content, encoding="utf-8")
     except Exception as e:
-        raise fail(str(e), 500)
+        raise internal_error("Die Datei konnte nicht gespeichert werden", e)
     return Success()
 
 
@@ -148,5 +147,5 @@ def delete_summary(filename: str, user: CurrentUser):
             file_path.unlink()
         get_db_service().delete_summary_by_filename(filename, user_id=user["id"])
     except Exception as e:
-        raise fail(str(e), 500)
+        raise internal_error("Die Datei konnte nicht gelöscht werden", e)
     return Success()

@@ -26,6 +26,7 @@ Chat auffindbar ist.
 """
 
 import base64
+import re
 import shutil
 import threading
 from logging import getLogger
@@ -56,23 +57,33 @@ def is_image(filename: str) -> bool:
 IMAGE_COPY = "bild.jpg"  # verkleinerte Fassung eines Bild-Anhangs (geht direkt an Modelle, die Bilder verstehen)
 
 
+_SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def _safe_id(value: str) -> str:
+    """Kennungen (Session, Anhang) werden Ordnernamen: nur Buchstaben, Ziffern, ``-`` und ``_``."""
+    if not isinstance(value, str) or not _SAFE_ID.fullmatch(value):
+        raise ValueError("Ungültige Kennung")
+    return value
+
+
 def image_copy_path(session_id: str, attachment_id: str) -> Path:
-    return session_dir(session_id) / attachment_id / IMAGE_COPY
+    return session_dir(session_id) / _safe_id(attachment_id) / IMAGE_COPY
 
 
 def image_data_url(session_id: str, attachment_id: str) -> str | None:
     """Das Bild als ``data:``-URL oder ``None``, wenn der Anhang kein (lesbares) Bild ist."""
-    path = image_copy_path(session_id, attachment_id)
     try:
+        path = image_copy_path(session_id, attachment_id)
         return "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode(
             "ascii"
         )
-    except OSError:
+    except (OSError, ValueError):
         return None
 
 
 def session_dir(session_id: str) -> Path:
-    return ATTACHMENTS_ROOT / session_id
+    return ATTACHMENTS_ROOT / _safe_id(session_id)
 
 
 def start_attachment_ingestion(

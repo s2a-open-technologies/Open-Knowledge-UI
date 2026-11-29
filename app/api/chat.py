@@ -40,7 +40,7 @@ from fastapi import APIRouter, File, Form, UploadFile, WebSocket, WebSocketDisco
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from app.api._common import Upload
+from app.api.common import Upload
 from app.api.errors import ApiError, fail, validation_message
 from app.api.schemas.chat import (
     AttachmentStarted,

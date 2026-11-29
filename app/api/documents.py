@@ -28,8 +28,8 @@ from fastapi.responses import FileResponse, Response
 from qdrant_client import models
 
 from app import resources_ready, wait_for_resources
-from app.api._common import ScopedKnowledge, Upload, abort_if_reindexing
-from app.api.errors import ApiError, fail
+from app.api.common import ScopedKnowledge, Upload, abort_if_reindexing
+from app.api.errors import ApiError, fail, internal_error
 from app.api.schemas.common import Success
 from app.api.schemas.documents import (
     BatchDelete,
@@ -134,7 +134,8 @@ def documents(knowledge: ScopedKnowledge):
                     entry["source"] = payload.get("source", "N/A")
                     entry["has_data_file"] = check_data_file_exists(user_doc.filename)
             except Exception as e:
-                entry["content_preview"] = f"[Fehler: {e!s}]"
+                logger.warning(f"Vorschau von {user_doc.filename} nicht lesbar: {type(e).__name__}: {e}")
+                entry["content_preview"] = "[Vorschau nicht verfügbar]"
 
         result.append(entry)
 
@@ -314,7 +315,8 @@ def clear_uploaded_files(knowledge: ScopedKnowledge, _body: KnowledgeBody | None
                 file_path.unlink()
                 deleted += 1
             except Exception as e:
-                errors.append(str(e))
+                logger.warning(f"Datei {file_path.name} nicht gelöscht: {type(e).__name__}: {e}")
+                errors.append(f"{file_path.name} konnte nicht gelöscht werden")
 
     return {"success": True, "deleted": deleted, "errors": errors}
 
@@ -353,7 +355,7 @@ def data_file_view(filename: str, knowledge: ScopedKnowledge, download: str | No
     try:
         df = _load_dataframe(str(path))
     except Exception as e:
-        raise fail(f"Datei nicht lesbar: {e}", 422)
+        raise internal_error("Die Datei ist nicht lesbar", e, 422)
     head = df.head(DATA_PREVIEW_ROWS)
     return {
         "filename": path.name,
@@ -421,7 +423,7 @@ def trigger_ingestion(knowledge: ScopedKnowledge, _body: KnowledgeBody | None = 
             "warnings": ingest.warnings,
         }
     except Exception as e:
-        raise fail(str(e), 500)
+        raise internal_error("Das Einlesen ist fehlgeschlagen", e)
     finally:
         status["is_ingesting"] = False
         status["knowledge_id"] = None
@@ -487,7 +489,7 @@ def vectordb(
         )
         filenames = sorted({p.payload.get("filename", "N/A") for p in all_points if p.payload})
     except Exception as e:
-        raise ApiError(500, f"Fehler beim Laden der Dokumente: {e!s}")
+        raise internal_error("Die Dokumente konnten nicht geladen werden", e)
 
     return {
         "documents": documents,
@@ -508,7 +510,7 @@ def vectordb_detail(doc_id: str, knowledge: ScopedKnowledge):
             with_vectors=False,
         )
     except Exception as e:
-        raise ApiError(500, f"Fehler beim Laden des Dokuments: {e!s}")
+        raise internal_error("Das Dokument konnte nicht geladen werden", e)
     if not result:
         raise ApiError(404, "Dokument nicht gefunden")
 
@@ -542,7 +544,7 @@ def delete_vectordb_document(doc_id: str, knowledge: ScopedKnowledge):
         if payload:
             delete_associated_file(payload)
     except Exception as e:
-        raise fail(str(e), 500)
+        raise internal_error("Das Dokument konnte nicht gelöscht werden", e)
     return Success()
 
 
@@ -573,7 +575,7 @@ def vectordb_batch_delete(knowledge: ScopedKnowledge, body: BatchDelete | None =
                 points_selector=models.PointIdsList(points=point_ids),
             )
     except Exception as e:
-        raise fail(str(e), 500)
+        raise internal_error("Die Einträge konnten nicht gelöscht werden", e)
     return Success()
 
 
@@ -587,5 +589,5 @@ def vectordb_clear_all(knowledge: ScopedKnowledge, body: ClearAll | None = None)
         client.delete_collection(knowledge["collection_name"])
         ensure_collection(client, knowledge["collection_name"], knowledge["embedding_dimension"])
     except Exception as e:
-        raise fail(str(e), 500)
+        raise internal_error("Die Vektordatenbank konnte nicht geleert werden", e)
     return Success()

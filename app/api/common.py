@@ -42,10 +42,16 @@ class Upload:
         self.filename = upload.filename or ""
 
     def save(self, path) -> None:
+        import os
         import shutil
 
+        # Nur eine Datei direkt im Zielordner (kein Ausbruch per Name oder Symlink)
+        folder = os.path.realpath(os.path.dirname(path))
+        full = os.path.realpath(os.path.join(folder, os.path.basename(path)))
+        if not full.startswith(folder + os.sep):
+            raise ValueError("Ungültiger Dateiname")
         self._upload.file.seek(0)
-        with open(path, "wb") as target:
+        with open(full, "wb") as target:
             shutil.copyfileobj(self._upload.file, target)
 
 
