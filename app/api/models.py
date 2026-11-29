@@ -39,8 +39,8 @@ from app.api.schemas.models import (
     ModelList,
 )
 from app.auth.access import can_use_model
-from app.auth.auth import Admin, CurrentUser
-from app.auth.users import role_at_least
+from app.auth.auth import CurrentUser, ModelAdmin
+from app.auth.users import has_permission
 from app.llm import connections as store
 from app.llm import registry
 from app.core.netguard import BlockedTargetError, reject_link_local
@@ -50,12 +50,12 @@ logger = getLogger(__name__)
 
 
 @router.get("/connections", response_model=list[Connection])
-def connections_list(_user: Admin):
+def connections_list(_user: ModelAdmin):
     return store.list_connections()
 
 
 @router.post("/connections", response_model=Connection, status_code=201)
-def connections_create(_user: Admin, body: ConnectionCreate | None = None):
+def connections_create(_user: ModelAdmin, body: ConnectionCreate | None = None):
     body = body or ConnectionCreate()
     name = (body.name or "").strip()
     base_url = store.normalize_base_url(body.base_url or "")
@@ -80,7 +80,7 @@ def connections_create(_user: Admin, body: ConnectionCreate | None = None):
 
 
 @router.patch("/connections/{connection_id:int}", response_model=Connection)
-def connections_update(connection_id: int, _user: Admin, body: ConnectionUpdate | None = None):
+def connections_update(connection_id: int, _user: ModelAdmin, body: ConnectionUpdate | None = None):
     body = body or ConnectionUpdate()
     base_url = body.base_url
     if base_url and not store.normalize_base_url(base_url).startswith(("http://", "https://")):
@@ -117,7 +117,7 @@ def connections_update(connection_id: int, _user: Admin, body: ConnectionUpdate 
 
 
 @router.delete("/connections/{connection_id:int}", response_model=Success)
-def connections_delete(connection_id: int, _user: Admin):
+def connections_delete(connection_id: int, _user: ModelAdmin):
     if not store.delete_connection(connection_id):
         raise fail("Connection nicht gefunden", 404)
     registry.clear_caches()
@@ -125,7 +125,7 @@ def connections_delete(connection_id: int, _user: Admin):
 
 
 @router.post("/connections/test", response_model=Loose)
-def connections_test(_user: Admin, body: ConnectionTest | None = None):
+def connections_test(_user: ModelAdmin, body: ConnectionTest | None = None):
     """Testet Base-URL + Key, auch fuer noch ungespeicherte Eingaben. Ein leerer
     Key bei vorhandener ``id`` verwendet den gespeicherten."""
     body = body or ConnectionTest()
@@ -164,8 +164,9 @@ def connections_test(_user: Admin, body: ConnectionTest | None = None):
 def models_list(user: CurrentUser, visible: str | None = None, refresh: str | None = None):
     """Alle Modelle der aktiven Connections. ``visible=1`` filtert auf die im
     Chat sichtbaren (Modell-Dropdown), ``refresh=1`` umgeht den kurzen Cache."""
-    is_admin = role_at_least(user["role"], "admin")
-    result = registry.list_models(force=is_admin and refresh == "1")
+    is_admin = has_permission(user, "models.use_all")  # sieht alle Modelle
+    can_configure = has_permission(user, "models.manage")
+    result = registry.list_models(force=can_configure and refresh == "1")
     if visible == "1" or not is_admin:
         result["models"] = [m for m in result["models"] if m["visible"] and m["available"]]
     if not is_admin:
@@ -189,17 +190,17 @@ def models_list(user: CurrentUser, visible: str | None = None, refresh: str | No
         m["vision"] = bool((cfg or {}).get("vision"))
         # Wirksame Websuche (am Modell zugeschaltet und betriebsbereit): Globus im Chat
         m["web_search"] = bool((cfg or {}).get("web_search")) and web_ready
-        if not is_admin:
+        if not can_configure:
             # Prompts, Parameter und Knowledge-Zuordnung sind Admin-Sache
             m.pop("config", None)
             m["customized"] = False
-    if not is_admin:
+    if not can_configure:
         result["errors"] = []
     return result
 
 
 @router.put("/models/config", response_model=ModelConfig)
-def models_config_save(_user: Admin, body: ModelConfigSave | None = None):
+def models_config_save(_user: ModelAdmin, body: ModelConfigSave | None = None):
     data = body.model_dump(exclude_unset=True) if body else {}
     ref = data.pop("ref", "")
     if data.get("web_search"):
@@ -222,7 +223,7 @@ def models_config_save(_user: Admin, body: ModelConfigSave | None = None):
 
 
 @router.delete("/models/config", response_model=ConfigDeleted)
-def models_config_delete(_user: Admin, ref: str = ""):
+def models_config_delete(_user: ModelAdmin, ref: str = ""):
     try:
         deleted = store.delete_model_config(ref)
     except ValueError as e:
@@ -232,7 +233,7 @@ def models_config_delete(_user: Admin, ref: str = ""):
 
 
 @router.post("/models/clone", response_model=ModelConfig, status_code=201)
-def models_clone(_user: Admin, body: CloneRequest | None = None):
+def models_clone(_user: ModelAdmin, body: CloneRequest | None = None):
     body = body or CloneRequest()
     name = (body.name or "").strip()
     if not name:
@@ -247,7 +248,7 @@ def models_clone(_user: Admin, body: CloneRequest | None = None):
 
 
 @router.put("/models/default", response_model=DefaultSet)
-def models_set_default(_user: Admin, body: DefaultModel | None = None):
+def models_set_default(_user: ModelAdmin, body: DefaultModel | None = None):
     ref = (body or DefaultModel()).ref
     try:
         store.parse_ref(ref)

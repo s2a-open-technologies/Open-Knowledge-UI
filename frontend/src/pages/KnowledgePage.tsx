@@ -18,7 +18,7 @@ export function KnowledgePage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [externalOpen, setExternalOpen] = useState(false);
   const [sqlOpen, setSqlOpen] = useState(false);
-  const { hasRole } = useAuth();
+  const { can } = useAuth();
 
   const load = useCallback(() => {
     api
@@ -54,13 +54,13 @@ export function KnowledgePage() {
             </p>
           </div>
           <div className="flex gap-2">
-            {hasRole("admin") ? (
+            {can("knowledge.external") ? (
               <Button variant="secondary" onClick={() => setExternalOpen(true)}>
                 <Plug className="size-4" />
                 Externe Quelle
               </Button>
             ) : null}
-            {hasRole("admin") ? (
+            {can("knowledge.sql") ? (
               <Button variant="secondary" onClick={() => setSqlOpen(true)}>
                 <Database className="size-4" />
                 SQL-Datenbank

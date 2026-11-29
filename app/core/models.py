@@ -55,7 +55,8 @@ class User(Base):
     uuid = Column(
         String(36), nullable=False, unique=True, default=lambda: str(_uuid.uuid4())
     )
-    role = Column(String(20), nullable=False, default="user")
+    # Name der direkten Rolle (Tabelle roles); Rechte kommen zusaetzlich aus den Rollen der Gruppen
+    role = Column(String(60), nullable=False, default="user")
     is_active = Column(Boolean, nullable=False, default=True)
     # Herkunft des Kontos: 'local' (Passwort hier), 'ldap' oder 'oidc' (extern angemeldet)
     auth_source = Column(
@@ -239,6 +240,39 @@ class Group(Base):
 
     def __repr__(self):
         return f"<Group(id={self.id}, name='{self.name}')>"
+
+
+class Role(Base):
+    """Rolle: benannte Menge von Rechten (``permissions.CATALOG``). Eingebaut: user, editor, admin."""
+
+    __tablename__ = "roles"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(60), nullable=False, unique=True)
+    description = Column(Text)
+    builtin = Column(Boolean, nullable=False, default=False, server_default=false())
+
+
+class RolePermission(Base):
+    __tablename__ = "role_permissions"
+
+    role_id = Column(
+        Integer, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True
+    )
+    permission = Column(String(60), primary_key=True)
+
+
+class GroupRole(Base):
+    """Rolle einer Gruppe: alle Mitglieder (und die der Untergruppen) bekommen ihre Rechte."""
+
+    __tablename__ = "group_roles"
+
+    group_id = Column(
+        Integer, ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True
+    )
+    role_id = Column(
+        Integer, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True
+    )
 
 
 class GroupMember(Base):

@@ -26,8 +26,7 @@ wirken. Fehler: 401 ``{"error": "Nicht authentifiziert"}``, 403 ``{"error": "Kei
 In Handlern::
 
     def route(user: CurrentUser): ...           # angemeldet
-    def route(user: Editor): ...                # mindestens editor
-    def route(user: Admin): ...                 # admin
+    def route(user: SettingsAdmin): ...         # Recht "settings.manage" (Rollen siehe permissions.py)
 """
 
 from typing import Annotated
@@ -37,7 +36,7 @@ from starlette.requests import HTTPConnection
 
 from app.api.errors import ApiError
 from app.core import request_context
-from app.auth.users import get_user, role_at_least
+from app.auth.users import get_user, has_permission
 
 _UNSET = object()
 
@@ -66,11 +65,11 @@ def require_user(conn: HTTPConnection) -> dict:
     return user
 
 
-def require_role(role: str):
-    """Dependency: 401 ohne Anmeldung, 403 bei zu niedriger Rolle (``editor`` erlaubt auch ``admin``)."""
+def require_permission(permission: str):
+    """Dependency: 401 ohne Anmeldung, 403 ohne das Recht (``user["permissions"]``, aus Rolle und Gruppen)."""
 
     def dependency(user: Annotated[dict, Depends(require_user)]) -> dict:
-        if not role_at_least(user["role"], role):
+        if not has_permission(user, permission):
             raise ApiError(403, "Keine Berechtigung")
         return user
 
@@ -86,5 +85,23 @@ def login_session(conn: HTTPConnection, user_id: int) -> None:
 
 OptionalUser = Annotated[dict | None, Depends(current_user)]
 CurrentUser = Annotated[dict, Depends(require_user)]
-Editor = Annotated[dict, Depends(require_role("editor"))]
-Admin = Annotated[dict, Depends(require_role("admin"))]
+
+
+def _needs(permission: str):
+    return Annotated[dict, Depends(require_permission(permission))]
+
+
+# Ein Alias je Recht, damit die Routen lesbar bleiben (Katalog: app/auth/permissions.py)
+AdminPanel = _needs("admin.panel")
+KnowledgeSharer = _needs("knowledge.share")
+ExternalSourceAdmin = _needs("knowledge.external")
+SqlSourceAdmin = _needs("knowledge.sql")
+Reindexer = _needs("knowledge.reindex_all")
+ProfileAdmin = _needs("retrieval.profiles")
+ModelAdmin = _needs("models.manage")
+ModelAccessAdmin = _needs("models.access")
+UserAdmin = _needs("users.manage")
+GroupAdmin = _needs("groups.manage")
+RoleAdmin = _needs("roles.manage")
+SettingsAdmin = _needs("settings.manage")
+AuditViewer = _needs("audit.view")

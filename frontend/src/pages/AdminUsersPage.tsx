@@ -28,21 +28,11 @@ import { useAuth } from "@/context/AuthContext";
 import { api, errorMessage } from "@/lib/api";
 import { useApiQuery } from "@/lib/useApiQuery";
 import { descendantIds, groupTree } from "@/lib/groups";
-import type { AuthSource, Group, ManagedUser, Role } from "@/lib/types";
+import { roleLabel } from "@/lib/roles";
+import { RolesPanel } from "@/components/RolesPanel";
+import type { AuthSource, Group, ManagedUser, PermissionInfo, Role, RoleInfo } from "@/lib/types";
 
 const SOURCE_LABEL: Record<AuthSource, string> = { local: "lokal", ldap: "LDAP", oidc: "OIDC" };
-
-const ROLE_LABEL: Record<Role, string> = {
-  admin: "Admin",
-  editor: "Editor",
-  user: "Nutzer",
-};
-
-const ROLE_HINT: Record<Role, string> = {
-  admin: "Alles, inkl. Einstellungen, Verbindungen, Modelle, Benutzer",
-  editor: "Knowledge, Dokumente und Vektordatenbank verwalten",
-  user: "Chatten und freigegebenes Wissen nutzen",
-};
 
 interface UserForm {
   username: string;
@@ -55,12 +45,14 @@ interface UserForm {
 function UserDialog({
   open,
   user,
+  roles,
   isSelf,
   onOpenChange,
   onSaved,
 }: {
   open: boolean;
   user: ManagedUser | null;
+  roles: RoleInfo[];
   isSelf: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
@@ -163,21 +155,24 @@ function UserDialog({
             <Label>Rolle</Label>
             <Select
               value={form.role}
-              onValueChange={(v) => set("role", v as Role)}
+              onValueChange={(v) => set("role", v)}
               disabled={isSelf}
             >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {ROLE_LABEL[r]}
+                {roles.map((r) => (
+                  <SelectItem key={r.id} value={r.name}>
+                    {roleLabel(r.name)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">{ROLE_HINT[form.role]}</p>
+            <p className="text-xs text-muted-foreground">
+              {roles.find((r) => r.name === form.role)?.description}
+              {" "}Weitere Rechte kommen über die Gruppen des Kontos.
+            </p>
           </div>
           <div className="flex items-center justify-between rounded-lg border border-border-base px-3 py-2">
             <Label htmlFor="u-active" className="cursor-pointer">
@@ -213,6 +208,7 @@ function GroupDialog({
   open,
   group,
   groups,
+  roles,
   users,
   onOpenChange,
   onSaved,
@@ -220,6 +216,7 @@ function GroupDialog({
   open: boolean;
   group: Group | null;
   groups: Group[];
+  roles: RoleInfo[];
   users: ManagedUser[];
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
@@ -228,6 +225,7 @@ function GroupDialog({
   const [description, setDescription] = useState("");
   const [members, setMembers] = useState<number[]>([]);
   const [parent, setParent] = useState("none");
+  const [roleIds, setRoleIds] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
 
   // Als Obergruppe sind die Gruppe selbst und ihre Untergruppen ausgeschlossen
@@ -239,6 +237,7 @@ function GroupDialog({
   useEffect(() => {
     if (!open) return;
     setParent(group?.parent_id != null ? String(group.parent_id) : "none");
+    setRoleIds(group?.role_ids ?? []);
     setName(group?.name ?? "");
     setDescription(group?.description ?? "");
     setMembers(group?.member_ids ?? []);
@@ -252,6 +251,7 @@ function GroupDialog({
         ? await api.patch<Group>(`/api/groups/${group.id}`, { name, description, parent_id })
         : await api.post<Group>("/api/groups", { name, description, parent_id });
       await api.put(`/api/groups/${saved.id}/members`, { user_ids: members });
+      await api.put(`/api/groups/${saved.id}/roles`, { role_ids: roleIds });
       toast.success(group ? "Gruppe gespeichert" : "Gruppe angelegt");
       onSaved();
       onOpenChange(false);
@@ -307,6 +307,32 @@ function GroupDialog({
             />
           </div>
           <div className="space-y-2">
+            <Label>Rollen dieser Gruppe ({roleIds.length})</Label>
+            <div className="space-y-1 rounded-lg border border-border-base p-2">
+              {roles.map((r) => (
+                <label
+                  key={r.id}
+                  className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-hover"
+                >
+                  <input
+                    type="checkbox"
+                    className="size-4"
+                    checked={roleIds.includes(r.id)}
+                    onChange={(e) =>
+                      setRoleIds((prev) =>
+                        e.target.checked ? [...prev, r.id] : prev.filter((x) => x !== r.id),
+                      )
+                    }
+                  />
+                  <span className="truncate">{roleLabel(r.name)}</span>
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Mitglieder (und die der Untergruppen) bekommen zusätzlich die Rechte dieser Rollen.
+            </p>
+          </div>
+          <div className="space-y-2">
             <Label>Mitglieder ({members.length})</Label>
             <div className="max-h-52 space-y-1 overflow-y-auto rounded-lg border border-border-base p-2">
               {users.map((u) => (
@@ -346,7 +372,7 @@ function GroupDialog({
 }
 
 export function AdminUsersPage() {
-  const { user: me } = useAuth();
+  const { user: me, can } = useAuth();
   const [userDialog, setUserDialog] = useState<{ open: boolean; user: ManagedUser | null }>({
     open: false,
     user: null,
@@ -361,15 +387,28 @@ export function AdminUsersPage() {
   const { data, loading, reload: load } = useApiQuery(
     ["users-and-groups"],
     async () => {
-      const [users, groups] = await Promise.all([
-        api.get<ManagedUser[]>("/api/users"),
-        api.get<Group[]>("/api/groups"),
+      // Jede Liste nur laden, wenn das Recht dafür da ist (sonst antwortet die API mit 403)
+      const [users, groups, roles, permissions] = await Promise.all([
+        can("users.manage") ? api.get<ManagedUser[]>("/api/users") : [],
+        can("groups.manage") || can("roles.manage") ? api.get<Group[]>("/api/groups") : [],
+        api.get<RoleInfo[]>("/api/roles"),
+        can("roles.manage")
+          ? api.get<{ permissions: PermissionInfo[] }>("/api/permissions").then((r) => r.permissions)
+          : [],
       ]);
-      return { users, groups };
+      return { users, groups, roles, permissions };
     },
-    { users: [] as ManagedUser[], groups: [] as Group[] },
+    {
+      users: [] as ManagedUser[],
+      groups: [] as Group[],
+      roles: [] as RoleInfo[],
+      permissions: [] as PermissionInfo[],
+    },
   );
-  const { users, groups } = data;
+  const { users, groups, roles, permissions } = data;
+  const showUsers = can("users.manage");
+  const showGroups = can("groups.manage");
+  const showRoles = can("roles.manage");
 
   const groupNames = useMemo(
     () => new Map(groups.map((g) => [g.id, g.name])),
@@ -419,10 +458,11 @@ export function AdminUsersPage() {
         {loading ? (
           <p className="text-muted-foreground">Lade…</p>
         ) : (
-          <Tabs defaultValue="users">
+          <Tabs defaultValue={showUsers ? "users" : showGroups ? "groups" : "roles"}>
             <TabsList>
-              <TabsTrigger value="users">Benutzer ({users.length})</TabsTrigger>
-              <TabsTrigger value="groups">Gruppen ({groups.length})</TabsTrigger>
+              {showUsers ? <TabsTrigger value="users">Benutzer ({users.length})</TabsTrigger> : null}
+              {showGroups ? <TabsTrigger value="groups">Gruppen ({groups.length})</TabsTrigger> : null}
+              {showRoles ? <TabsTrigger value="roles">Rollen ({roles.length})</TabsTrigger> : null}
             </TabsList>
 
             <TabsContent value="users" className="space-y-4 pt-4">
@@ -451,7 +491,7 @@ export function AdminUsersPage() {
                           <Badge variant="outline">{SOURCE_LABEL[u.auth_source]}</Badge>
                         ) : null}
                         <Badge variant={u.role === "admin" ? "default" : "secondary"}>
-                          {ROLE_LABEL[u.role]}
+                          {roleLabel(u.role)}
                         </Badge>
                         {!u.is_active ? <Badge variant="destructive">gesperrt</Badge> : null}
                         {u.group_ids.slice(0, 3).map((id) => (
@@ -545,6 +585,16 @@ export function AdminUsersPage() {
                 </Card>
               )}
             </TabsContent>
+            {showRoles ? (
+              <TabsContent value="roles" className="pt-4">
+                <RolesPanel
+                  roles={roles}
+                  catalog={permissions}
+                  groupNames={groupNames}
+                  onChanged={() => void load()}
+                />
+              </TabsContent>
+            ) : null}
           </Tabs>
         )}
       </div>
@@ -552,6 +602,7 @@ export function AdminUsersPage() {
       <UserDialog
         open={userDialog.open}
         user={userDialog.user}
+        roles={roles}
         isSelf={userDialog.user?.id === me?.id}
         onOpenChange={(o) => setUserDialog((d) => ({ ...d, open: o }))}
         onSaved={() => void load()}
@@ -560,6 +611,7 @@ export function AdminUsersPage() {
         open={groupDialog.open}
         group={groupDialog.group}
         groups={groups}
+        roles={roles}
         users={users.filter((u) => u.is_active)}
         onOpenChange={(o) => setGroupDialog((d) => ({ ...d, open: o }))}
         onSaved={() => void load()}

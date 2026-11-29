@@ -46,8 +46,13 @@ from app.auth.access import (
     add_grant,
     can_access_knowledge,
 )
-from app.auth.auth import Admin, CurrentUser
-from app.auth.users import role_at_least
+from app.auth.auth import (
+    CurrentUser,
+    ExternalSourceAdmin,
+    Reindexer,
+    SqlSourceAdmin,
+)
+from app.auth.users import has_permission
 from app.core import runtime
 from app.core.database_service import get_db_service
 from app.core.settings_service import SettingsService
@@ -225,8 +230,8 @@ def _parse_external_body(data: dict, stored: dict | None = None):
 
 
 def _create_external(name: str, body: KnowledgeCreate, user: dict):
-    if not role_at_least(user["role"], "admin"):
-        raise fail("Externe Quellen legen nur Admins an", 403)
+    if not has_permission(user, "knowledge.external"):
+        raise fail("Externe Quellen anzulegen ist nicht erlaubt", 403)
     try:
         cfg, spec, dimension, _facts = _parse_external_body(body.model_dump())
     except ValueError as e:
@@ -274,8 +279,8 @@ def _sql_error(e: Exception) -> ApiError:
 
 
 def _create_sql(name: str, body: KnowledgeCreate, user: dict):
-    if not role_at_least(user["role"], "admin"):
-        raise fail("SQL-Quellen legen nur Admins an", 403)
+    if not has_permission(user, "knowledge.sql"):
+        raise fail("SQL-Quellen anzulegen ist nicht erlaubt", 403)
     try:
         cfg = _sql_source_from(body.model_dump())
         _sql_probe(cfg)
@@ -287,7 +292,7 @@ def _create_sql(name: str, body: KnowledgeCreate, user: dict):
 
 
 @router.post("/knowledge/sql/test", response_model=Loose)
-def knowledge_sql_test(_user: Admin, body: SourceTest | None = None):
+def knowledge_sql_test(_user: SqlSourceAdmin, body: SourceTest | None = None):
     """Verbindungsprobe: Version, Tabellen mit Spalten, Warnung bei Schreibrechten (nichts wird gespeichert)."""
     body = body or SourceTest()
     kid = as_int(body.knowledge_id)
@@ -322,12 +327,12 @@ def _values_overview(k: dict) -> dict:
 
 
 @router.get("/knowledge/{knowledge_id:int}/sql-values", response_model=ValuesOverview)
-def sql_values_overview(knowledge_id: int, _user: Admin):
+def sql_values_overview(knowledge_id: int, _user: SqlSourceAdmin):
     return _values_overview(_sql_knowledge_or_404(knowledge_id))
 
 
 @router.post("/knowledge/{knowledge_id:int}/sql-values/suggest", response_model=Loose)
-def sql_values_suggest(knowledge_id: int, _user: Admin):
+def sql_values_suggest(knowledge_id: int, _user: SqlSourceAdmin):
     """Textspalten mit Vorschlag (aufnehmen oder nicht, mit Begruendung). Liest nur Zaehlungen aus der Quelle."""
     from app.knowledge.sql import valueindex
 
@@ -339,7 +344,7 @@ def sql_values_suggest(knowledge_id: int, _user: Admin):
 
 
 @router.put("/knowledge/{knowledge_id:int}/sql-values", response_model=ValuesOverview)
-def sql_values_save(knowledge_id: int, _user: Admin, body: ValuesColumns | None = None):
+def sql_values_save(knowledge_id: int, _user: SqlSourceAdmin, body: ValuesColumns | None = None):
     """Speichert die Spaltenauswahl (``{"columns": {"tabelle": ["spalte", ...]}}``); gebaut wird separat."""
     k = _sql_knowledge_or_404(knowledge_id)
     cfg = sqlcfg.parse_config(k["source_config"])
@@ -363,7 +368,7 @@ def sql_values_save(knowledge_id: int, _user: Admin, body: ValuesColumns | None 
 
 
 @router.post("/knowledge/{knowledge_id:int}/sql-values/build", response_model=Loose, status_code=202)
-def sql_values_build(knowledge_id: int, _user: Admin):
+def sql_values_build(knowledge_id: int, _user: SqlSourceAdmin):
     from app.knowledge.sql import valueindex
 
     k = _sql_knowledge_or_404(knowledge_id)
@@ -375,7 +380,7 @@ def sql_values_build(knowledge_id: int, _user: Admin):
 
 
 @router.post("/knowledge/{knowledge_id:int}/sql-values/search", response_model=ValuesSearchResult)
-def sql_values_search(knowledge_id: int, _user: Admin, body: ValuesSearch | None = None):
+def sql_values_search(knowledge_id: int, _user: SqlSourceAdmin, body: ValuesSearch | None = None):
     """Probe: welche Werte findet die Suche zu einem Begriff (wie das Modell sie sieht)."""
     from app.knowledge.sql import valueindex
 
@@ -410,7 +415,7 @@ def _with_stored_key(cfg, knowledge_id) -> object:
 
 
 @router.post("/knowledge/external/test", response_model=Loose)
-def knowledge_external_test(_user: Admin, body: SourceTest | None = None):
+def knowledge_external_test(_user: ExternalSourceAdmin, body: SourceTest | None = None):
     """Fakten zu einer fremden Quelle zum Abgleich (nichts wird geraten oder gespeichert)."""
     body = body or SourceTest()
     cfg = _with_stored_key(sources.parse_config(body.source), body.knowledge_id)
@@ -422,7 +427,7 @@ def knowledge_external_test(_user: Admin, body: SourceTest | None = None):
 
 
 @router.post("/knowledge/external/filter-test", response_model=FilterTestResult)
-def knowledge_external_filter_test(_user: Admin, body: FilterTest | None = None):
+def knowledge_external_filter_test(_user: ExternalSourceAdmin, body: FilterTest | None = None):
     """Zeigt, was ein Benutzer mit diesem Zugriffsfilter sehen wuerde (ohne zu speichern).
 
     Body: ``source`` (inkl. ``access``), optional ``knowledge_id`` (gespeicherter Key) und
@@ -468,8 +473,8 @@ def knowledge_update(knowledge_id: int, user: CurrentUser, body: KnowledgeUpdate
     abort_if_reindexing(knowledge_id)
     data = body.model_dump(exclude_unset=True) if body else {}
     if is_external(current) and ("source" in data or "embedding" in data):
-        if not role_at_least(user["role"], "admin"):
-            raise fail("Nur Admins ändern die Quelle", 403)
+        if not has_permission(user, "knowledge.external"):
+            raise fail("Die Quelle zu ändern ist nicht erlaubt", 403)
         try:
             merged = {
                 "source": data.get("source")
@@ -481,8 +486,8 @@ def knowledge_update(knowledge_id: int, user: CurrentUser, body: KnowledgeUpdate
             raise fail(str(e), 400)
         update_external_source(knowledge_id, spec, dimension, cfg.to_dict())
     if is_sql(current) and "source" in data:
-        if not role_at_least(user["role"], "admin"):
-            raise fail("Nur Admins ändern die Quelle", 403)
+        if not has_permission(user, "knowledge.sql"):
+            raise fail("Die Quelle zu ändern ist nicht erlaubt", 403)
         try:
             cfg = _sql_source_from(data, current)
             _sql_probe(cfg)
@@ -540,7 +545,7 @@ def knowledge_reindex(knowledge_id: int, user: CurrentUser):
 
 
 @router.post("/reindex-all", response_model=ReindexStarted, response_model_exclude_none=True)
-def reindex_all(_user: Admin):
+def reindex_all(_user: Reindexer):
     stale = [k["id"] for k in list_knowledge() if model_settings.is_stale(k)]
     if not stale:
         return {"success": True, "started": False, "message": "Alles aktuell"}

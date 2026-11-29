@@ -34,10 +34,11 @@ das Schreibrecht, das der Ersteller automatisch bekommt.
 
 from logging import getLogger
 
+from app.auth import rbac
+from app.auth.users import has_permission
 from app.core.database_service import get_db_service
 from app.core.models import (
     Group,
-    GroupMember,
     Knowledge,
     ModelConfig,
     ResourceGrant,
@@ -52,25 +53,13 @@ PRINCIPAL_TYPES = ("user", "group")
 LEVELS = ("read", "write")
 
 
-def _is_admin(user: dict) -> bool:
-    return user.get("role") == "admin"
+def _can(user: dict, permission: str) -> bool:
+    return has_permission(user, permission)
 
 
 def _group_ids(db, user_id: int) -> set[int]:
-    """Gruppen des Nutzers: direkte Mitgliedschaften plus alle Obergruppen (Baum, mit Zyklenschutz)."""
-    direct = {m.group_id for m in db.query(GroupMember).filter_by(user_id=user_id)}
-    if not direct:
-        return direct
-    parents = dict(db.query(Group.id, Group.parent_id))
-    result = set(direct)
-    for gid in direct:
-        seen = {gid}
-        parent = parents.get(gid)
-        while parent is not None and parent not in seen:
-            result.add(parent)
-            seen.add(parent)
-            parent = parents.get(parent)
-    return result
+    """Gruppen des Nutzers: direkte Mitgliedschaften plus alle Obergruppen (Baum)."""
+    return rbac.effective_group_ids(db, user_id)
 
 
 def _granted(db, user: dict, rtype: str, rid: int, level: str) -> bool:
@@ -79,7 +68,7 @@ def _granted(db, user: dict, rtype: str, rid: int, level: str) -> bool:
     # Editoren duerfen alles bearbeiten, was einer ihrer Gruppen freigegeben ist (auch bei Lese-Freigabe)
     group_wanted = (
         LEVELS
-        if (level == "write" and rtype == "knowledge" and user.get("role") == "editor")
+        if (level == "write" and rtype == "knowledge" and _can(user, "knowledge.group_write"))
         else wanted
     )
     for g in db.query(ResourceGrant).filter_by(resource_type=rtype, resource_id=rid):
@@ -136,7 +125,7 @@ def can_use_model(user: dict, ref: str) -> bool:
         ValueError: bei ungueltiger Referenz.
     """
     kind, key, model = models_store.parse_ref(ref)
-    if _is_admin(user):
+    if _can(user, "models.use_all"):
         return True
     with get_db_service().session_scope(commit=False) as db:
         q = db.query(ModelConfig)

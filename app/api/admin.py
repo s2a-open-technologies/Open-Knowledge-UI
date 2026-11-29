@@ -35,7 +35,7 @@ from app.api.schemas.admin import (
     ToolsTest,
 )
 from app.api.schemas.common import Loose
-from app.auth.auth import Admin
+from app.auth.auth import AuditViewer, SettingsAdmin
 from app.core.database_service import get_db_service
 from app.core.device import torch_device
 from app.core.settings_service import SettingsService
@@ -52,7 +52,7 @@ logger = getLogger(__name__)
 
 @router.get("/admin/audit", response_model=AuditEvents)
 def admin_audit(
-    _user: Admin,
+    _user: AuditViewer,
     limit: str | None = None,
     offset: str | None = None,
     action: str | None = None,
@@ -213,12 +213,12 @@ def _embedding_overview() -> dict:
 
 
 @router.get("/admin/embedding", response_model=Loose)
-def embedding_overview(_user: Admin):
+def embedding_overview(_user: SettingsAdmin):
     return _embedding_overview()
 
 
 @router.put("/admin/embedding", response_model=Loose)
-def embedding_save(_user: Admin, body: EmbeddingSave | None = None):
+def embedding_save(_user: SettingsAdmin, body: EmbeddingSave | None = None):
     """Speichert Modelle und Einlese-Einstellungen; neue Modelle werden im Hintergrund geladen.
 
     Ein anderes Embedding-Modell macht bestehende Knowledge "veraltet" (Neu indexieren); bis
@@ -274,7 +274,7 @@ def embedding_save(_user: Admin, body: EmbeddingSave | None = None):
 
 
 @router.post("/admin/embedding/test", response_model=Loose)
-def embedding_test(_user: Admin, body: ModelTest | None = None):
+def embedding_test(_user: SettingsAdmin, body: ModelTest | None = None):
     """Laedt das Modell (beim ersten Mal mit Download) und meldet Dimension bzw. Fehler."""
     import time
 
@@ -306,7 +306,7 @@ def embedding_test(_user: Admin, body: ModelTest | None = None):
 
 @router.get("/admin/embedding/remote-models", response_model=list[str])
 def embedding_remote_models(
-    _user: Admin, connection_id: str | None = None, capability: str | None = None
+    _user: SettingsAdmin, connection_id: str | None = None, capability: str | None = None
 ):
     """Modell-IDs einer Connection (fuer die Auswahl bei Quelle "Endpoint")."""
     from app.rag import endpoints
@@ -389,7 +389,7 @@ def _clean_url(raw, label: str) -> str:
 
 
 @router.get("/admin/tools", response_model=Loose)
-def tools_overview(_user: Admin):
+def tools_overview(_user: SettingsAdmin):
     return _tools_overview()
 
 
@@ -453,7 +453,7 @@ _TOOL_SECTIONS = {"stt": _stt_values, "search": _search_values, "pii": _pii_valu
 
 
 @router.put("/admin/tools", response_model=Loose)
-def tools_save(_user: Admin, body: ToolsSave | None = None):
+def tools_save(_user: SettingsAdmin, body: ToolsSave | None = None):
     """Speichert die Tool-Einstellungen. API-Keys werden nie ausgeliefert: ein leeres Feld
     behaelt den gespeicherten Key, ``clear_key`` loescht ihn."""
 
@@ -478,7 +478,7 @@ def tools_save(_user: Admin, body: ToolsSave | None = None):
 
 
 @router.post("/admin/tools/test", response_model=Loose)
-def tools_test(_user: Admin, body: ToolsTest | None = None):
+def tools_test(_user: SettingsAdmin, body: ToolsTest | None = None):
     """Testet die eingegebenen Werte (auch ungespeichert). Ein leeres Key-Feld nutzt den
     gespeicherten Key nur fuer die gespeicherte Adresse (sonst liesse er sich ausleiten)."""
     from app.api.tool_checks import check_pii_filter, check_search, check_stt
@@ -550,12 +550,12 @@ def _auth_view(request: Request) -> dict:
 
 
 @router.get("/admin/auth", response_model=Loose)
-def auth_overview(request: Request, _user: Admin):
+def auth_overview(request: Request, _user: SettingsAdmin):
     return _auth_view(request)
 
 
 @router.put("/admin/auth", response_model=Loose)
-def auth_save(request: Request, _user: Admin, body: SettingsPatch | None = None):
+def auth_save(request: Request, _user: SettingsAdmin, body: SettingsPatch | None = None):
     """Speichert die Einstellungen. Leere Geheimnis-Felder behalten den gespeicherten Wert."""
     from app.auth import external as auth_external
 
@@ -567,7 +567,7 @@ def auth_save(request: Request, _user: Admin, body: SettingsPatch | None = None)
 
 
 @router.post("/admin/auth/test", response_model=Loose)
-def auth_test(request: Request, _user: Admin, body: AuthTest | None = None):
+def auth_test(request: Request, _user: SettingsAdmin, body: AuthTest | None = None):
     """Testet LDAP bzw. OIDC mit den eingegebenen Werten (ohne zu speichern, ohne Sitzung).
 
     Ein leeres Geheimnis-Feld nutzt das gespeicherte, aber nur bei unveraenderter Adresse."""
@@ -612,14 +612,14 @@ def auth_test(request: Request, _user: Admin, body: AuthTest | None = None):
 
 
 @router.get("/admin/retention", response_model=Loose)
-def retention_overview(_user: Admin):
+def retention_overview(_user: SettingsAdmin):
     from app.chat import retention
 
     return retention.load_settings()
 
 
 @router.put("/admin/retention", response_model=Loose)
-def retention_save(_user: Admin, body: SettingsPatch | None = None):
+def retention_save(_user: SettingsAdmin, body: SettingsPatch | None = None):
     """Aufbewahrungsfrist fuer Chats (0 = unbegrenzt)."""
     from app.chat import retention
 
@@ -631,14 +631,14 @@ def retention_save(_user: Admin, body: SettingsPatch | None = None):
 
 
 @router.get("/admin/archive", response_model=Loose)
-def archive_overview(_user: Admin):
+def archive_overview(_user: SettingsAdmin):
     from app.chat import archive
 
     return archive.load_settings()
 
 
 @router.put("/admin/archive", response_model=Loose)
-def archive_save(_user: Admin, body: SettingsPatch | None = None):
+def archive_save(_user: SettingsAdmin, body: SettingsPatch | None = None):
     """Archivfrist fuer Chats (0 = nie automatisch archivieren)."""
     from app.chat import archive
 
@@ -650,14 +650,14 @@ def archive_save(_user: Admin, body: SettingsPatch | None = None):
 
 
 @router.get("/admin/compaction", response_model=Loose)
-def compaction_overview(_user: Admin):
+def compaction_overview(_user: SettingsAdmin):
     from app.chat import compaction
 
     return compaction.load_settings()
 
 
 @router.put("/admin/compaction", response_model=Loose)
-def compaction_save(_user: Admin, body: SettingsPatch | None = None):
+def compaction_save(_user: SettingsAdmin, body: SettingsPatch | None = None):
     """Speichert die Compaction-Einstellungen (nur genannte Felder)."""
     from app.chat import compaction
     from app.llm import registry
@@ -671,14 +671,14 @@ def compaction_save(_user: Admin, body: SettingsPatch | None = None):
 
 
 @router.get("/admin/agent-behavior", response_model=Loose)
-def agent_behavior_overview(_user: Admin):
+def agent_behavior_overview(_user: SettingsAdmin):
     from app.agent import behavior
 
     return behavior.load()
 
 
 @router.put("/admin/agent-behavior", response_model=Loose)
-def agent_behavior_save(_user: Admin, body: SettingsPatch | None = None):
+def agent_behavior_save(_user: SettingsAdmin, body: SettingsPatch | None = None):
     """Speichert die Standard-Anweisungen; ein leerer Text heisst: nur Basis-Prompt und Modell-Zusatz."""
     from app.agent import behavior
     from app.llm import registry
@@ -705,12 +705,12 @@ def _tool_worker_view():
 
 
 @router.get("/admin/tool-worker", response_model=Loose)
-def tool_worker_overview(_user: Admin):
+def tool_worker_overview(_user: SettingsAdmin):
     return _tool_worker_view()
 
 
 @router.put("/admin/tool-worker", response_model=Loose)
-def tool_worker_save(_user: Admin, body: SettingsPatch | None = None):
+def tool_worker_save(_user: SettingsAdmin, body: SettingsPatch | None = None):
     """Speichert Adresse und Limits des Tool-Workers (nur genannte Felder)."""
     from app.agent.toolworker import config as worker_config
 

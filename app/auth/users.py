@@ -31,13 +31,15 @@ from logging import getLogger
 from sqlalchemy import func
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from app.auth import permissions, rbac
 from app.core.database_service import get_db_service
 from app.core.models import ChatSession, User
 from app.core.settings_service import SettingsService
 
 logger = getLogger(__name__)
 
-ROLES = ("user", "editor", "admin")
+# Eingebaute Rollen; weitere legen Admins an (Tabelle roles, ``app/auth/roles.py``)
+ROLES = tuple(permissions.BUILTIN)
 
 # Fehlversuche: nach MAX_FAILURES (pro Konto) bzw. MAX_FAILURES_PER_IP (pro
 # Client-IP) innerhalb WINDOW_SECONDS wird die Anmeldung voruebergehend gesperrt.
@@ -56,11 +58,22 @@ _failures_lock = threading.Lock()
 _DUMMY_HASH = generate_password_hash("dummy-nicht-verwendet")
 
 
-def role_at_least(role: str, required: str) -> bool:
-    return ROLES.index(role) >= ROLES.index(required) if role in ROLES else False
+def has_permission(user: dict, permission: str) -> bool:
+    """Hat das Konto das Recht? ``user["permissions"]`` kommt aus ``get_user``; Dicts ohne diese
+    Liste (z. B. aus Tests) werden aus ihrer Rolle bzw. der Datenbank aufgeloest."""
+    perms = user.get("permissions")
+    if perms is None:
+        with get_db_service().session_scope(commit=False) as db:
+            perms = rbac.effective_permissions(
+                db, user.get("role") or "", user.get("id") or 0
+            )
+    return permissions.allows(perms, permission)
 
 
-def _user_dict(u: User) -> dict:
+def _user_dict(u: User, db=None) -> dict:
+    from sqlalchemy.orm import object_session
+
+    db = db or object_session(u)
     try:
         groups = json.loads(u.external_groups) if u.external_groups else []
     except ValueError:
@@ -73,6 +86,9 @@ def _user_dict(u: User) -> dict:
         "is_active": bool(u.is_active),
         "auth_source": u.auth_source or "local",
         "external_groups": groups,
+        "permissions": sorted(rbac.effective_permissions(db, u.role, u.id))
+        if db is not None
+        else [],
     }
 
 

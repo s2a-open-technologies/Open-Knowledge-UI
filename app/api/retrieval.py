@@ -35,8 +35,8 @@ from app.api.schemas.retrieval import (
     RetrievalTestResponse,
 )
 from app.auth.access import accessible_knowledge_ids, can_access_knowledge
-from app.auth.auth import Admin, CurrentUser
-from app.auth.users import role_at_least
+from app.auth.auth import CurrentUser, ProfileAdmin
+from app.auth.users import has_permission
 from app.core import runtime
 from app.knowledge.service import list_knowledge
 from app.llm import registry
@@ -60,18 +60,18 @@ def profiles_list(_user: CurrentUser):
 
 
 @router.post("/retrieval/profiles", response_model=Profile, status_code=201)
-def profiles_create(_user: Admin, body: ProfileCreate | None = None):
+def profiles_create(_user: ProfileAdmin, body: ProfileCreate | None = None):
     body = body or ProfileCreate()
     return profiles.create_profile(body.name, body.description, body.config)
 
 
 @router.patch("/retrieval/profiles/{profile_id:int}", response_model=Profile)
-def profiles_update(profile_id: int, _user: Admin, body: ProfileUpdate | None = None):
+def profiles_update(profile_id: int, _user: ProfileAdmin, body: ProfileUpdate | None = None):
     return profiles.update_profile(profile_id, body.model_dump(exclude_unset=True) if body else {})
 
 
 @router.delete("/retrieval/profiles/{profile_id:int}", response_model=Success)
-def profiles_delete(profile_id: int, _user: Admin):
+def profiles_delete(profile_id: int, _user: ProfileAdmin):
     profiles.delete_profile(profile_id)
     return Success()
 
@@ -131,8 +131,8 @@ def retrieval_test(user: CurrentUser, body: RetrievalTestRequest | None = None):
 
     override = None
     if data.get("config") is not None:
-        if not role_at_least(user["role"], "admin"):
-            raise fail("Entwürfe testen darf nur ein Admin", 403)
+        if not has_permission(user, "retrieval.profiles"):
+            raise fail("Entwürfe zu testen ist nicht erlaubt", 403)
         override = profiles.validate_config(data["config"])
     elif data.get("profile_id") is not None:
         found = profiles.get_profile(int(data["profile_id"]))

@@ -219,7 +219,8 @@ export interface ModelsResponse {
   param_defaults?: Partial<Record<"temperature" | "top_p" | "top_k" | "max_tokens" | "num_ctx" | "thinking", number | string | null>>;
 }
 
-export type Role = "user" | "editor" | "admin";
+/** Name einer Rolle: eingebaut ("user", "editor", "admin") oder selbst angelegt. */
+export type Role = string;
 
 export interface AuthUser {
   id: number;
@@ -227,6 +228,8 @@ export interface AuthUser {
   display_name: string;
   role: Role;
   auth_source?: AuthSource;
+  /** Wirksame Rechte aus Rolle und Gruppen; "*" = alle */
+  permissions: string[];
 }
 
 export type AuthSource = "local" | "ldap" | "oidc";
@@ -248,6 +251,23 @@ export interface Group {
   description: string;
   parent_id?: number | null;
   member_ids: number[];
+  role_ids: number[];
+}
+
+export interface RoleInfo {
+  id: number;
+  name: string;
+  description: string;
+  builtin: boolean;
+  permissions: string[];
+  user_count: number;
+  group_ids: number[];
+}
+
+export interface PermissionInfo {
+  key: string;
+  label: string;
+  group: string;
 }
 
 export interface Principals {

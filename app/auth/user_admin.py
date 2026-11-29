@@ -24,7 +24,7 @@ from logging import getLogger
 from sqlalchemy import func
 from werkzeug.security import generate_password_hash
 
-from app.auth.users import ROLES
+from app.auth.users import ROLES  # noqa: F401  (eingebaute Rollen)
 from app.core.database_service import get_db_service
 from app.core.errors import DomainError
 from app.core.models import (
@@ -100,6 +100,13 @@ def _active_admin_count(db, excluding_id: int | None = None) -> int:
 # --------------------------------------------------------------------------
 
 
+def _check_role(role: str) -> None:
+    from app.auth.roles import role_names
+
+    if role not in role_names():
+        raise AdminError("Ungültige Rolle")
+
+
 def list_users() -> list[dict]:
     with get_db_service().session_scope(commit=False) as db:
         groups: dict[int, list[int]] = {}
@@ -116,8 +123,7 @@ def create_user(username: str, display_name: str, password: str, role: str) -> d
         raise AdminError(
             "Benutzername: 3–80 Zeichen aus Buchstaben, Ziffern und . _ @ -"
         )
-    if role not in ROLES:
-        raise AdminError("Ungültige Rolle")
+    _check_role(role)
     _validate_password(password)
 
     with get_db_service().session_scope() as db:
@@ -157,8 +163,7 @@ def update_user(user_id: int, actor_id: int, data: dict) -> dict:
 
         new_role = data.get("role", u.role)
         new_active = bool(data.get("is_active", u.is_active))
-        if new_role not in ROLES:
-            raise AdminError("Ungültige Rolle")
+        _check_role(new_role)
 
         loses_admin = (
             u.role == "admin"
@@ -288,7 +293,16 @@ def delete_user(user_id: int, actor_id: int) -> list[str]:
 
 
 def _group_row(g: Group, member_ids: list[int]) -> dict:
+    from sqlalchemy.orm import object_session
+
+    from app.core.models import GroupRole
+
+    db = object_session(g)
+    role_ids = (
+        [r.role_id for r in db.query(GroupRole).filter_by(group_id=g.id)] if db else []
+    )
     return {
+        "role_ids": sorted(role_ids),
         "id": g.id,
         "name": g.name,
         "description": g.description or "",

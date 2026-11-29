@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/AuthContext";
 import { api, errorMessage } from "@/lib/api";
+import { roleLabel } from "@/lib/roles";
 import { useVersion } from "@/lib/useVersion";
 
 // Eigenes Konto: Passwort ändern und Datenexport (Auskunft/Übertragbarkeit).
@@ -89,7 +90,7 @@ export function AccountDialog({
           <DialogHeader>
             <DialogTitle>Mein Konto</DialogTitle>
             <DialogDescription>
-              {user?.display_name} · {user?.username} · {user?.role}
+              {user?.display_name} · {user?.username} · {roleLabel(user?.role ?? "")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
