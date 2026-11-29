@@ -119,7 +119,10 @@ class DatabaseService:
             from app.llm.connections import ensure_default_connection
 
             ensure_default_connection(db)
+            from app.auth import rbac
             from app.auth.users import ensure_admin_user
+
+            rbac.ensure_builtin_roles(db)
 
             ensure_admin_user(db)
             from app.rag.profiles import ensure_default_profiles

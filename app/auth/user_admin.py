@@ -24,7 +24,7 @@ from logging import getLogger
 from sqlalchemy import func
 from werkzeug.security import generate_password_hash
 
-from app.auth.users import ROLES
+from app.auth.users import ROLES  # noqa: F401  (eingebaute Rollen)
 from app.core.database_service import get_db_service
 from app.core.errors import DomainError
 from app.core.models import (
@@ -100,6 +100,55 @@ def _active_admin_count(db, excluding_id: int | None = None) -> int:
 # --------------------------------------------------------------------------
 
 
+def ensure_can_grant(actor: dict | None, wanted: set[str], what: str = "diese Rechte") -> None:
+    """Wer Rechte vergibt, darf nur vergeben, was er selbst hat (Schutz vor Rechteausweitung).
+
+    ``actor=None`` steht fuer interne Aufrufe ohne Anfrage und prueft nichts. Der Platzhalter ``*``
+    (alle Rechte) darf nur vergeben, wer ihn selbst hat.
+    """
+    if actor is None or not wanted:
+        return
+    from app.auth import permissions
+    from app.auth.users import permissions_of
+
+    have = permissions_of(actor)
+    missing = sorted(p for p in wanted if not permissions.allows(have, p))
+    if missing:
+        raise AdminError(
+            f"Du kannst {what} nicht vergeben: sie gehen über deine eigenen Rechte hinaus", 403
+        )
+
+
+def _ensure_role_grantable(actor: dict | None, role: str, db=None) -> None:
+    from app.auth import rbac
+
+    if db is None:
+        with get_db_service().session_scope(commit=False) as own:
+            return _ensure_role_grantable(actor, role, own)
+    ensure_can_grant(actor, rbac.role_permission_set(db, role_names=[role]), "diese Rolle")
+
+
+def _ensure_can_manage(db, actor: dict | None, target: User) -> None:
+    """Konten mit mehr Rechten als der Handelnde (direkt oder ueber Gruppen) sind tabu: Passwort,
+    Rolle und Loeschen dieser Konten waeren sonst ein Weg zur Rechteausweitung."""
+    if actor is None or target.id == actor.get("id"):
+        return
+    from app.auth import rbac
+
+    ensure_can_grant(
+        actor,
+        rbac.effective_permissions(db, target.role, target.id),
+        "Konten mit diesen Rechten zu ändern",
+    )
+
+
+def _check_role(role: str) -> None:
+    from app.auth.roles import role_names
+
+    if role not in role_names():
+        raise AdminError("Ungültige Rolle")
+
+
 def list_users() -> list[dict]:
     with get_db_service().session_scope(commit=False) as db:
         groups: dict[int, list[int]] = {}
@@ -110,14 +159,16 @@ def list_users() -> list[dict]:
         ]
 
 
-def create_user(username: str, display_name: str, password: str, role: str) -> dict:
+def create_user(
+    username: str, display_name: str, password: str, role: str, actor: dict | None = None
+) -> dict:
     username = (username or "").strip()
     if not _USERNAME_RE.match(username):
         raise AdminError(
             "Benutzername: 3–80 Zeichen aus Buchstaben, Ziffern und . _ @ -"
         )
-    if role not in ROLES:
-        raise AdminError("Ungültige Rolle")
+    _check_role(role)
+    _ensure_role_grantable(actor, role)
     _validate_password(password)
 
     with get_db_service().session_scope() as db:
@@ -144,7 +195,7 @@ def create_user(username: str, display_name: str, password: str, role: str) -> d
         return _user_row(u, [])
 
 
-def update_user(user_id: int, actor_id: int, data: dict) -> dict:
+def update_user(user_id: int, actor_id: int, data: dict, actor: dict | None = None) -> dict:
     """Aktualisiert Name, Rolle, Aktiv-Status oder Passwort.
 
     Schutz vor Aussperren: Rolle und Aktiv-Status des eigenen Kontos sowie die
@@ -157,8 +208,10 @@ def update_user(user_id: int, actor_id: int, data: dict) -> dict:
 
         new_role = data.get("role", u.role)
         new_active = bool(data.get("is_active", u.is_active))
-        if new_role not in ROLES:
-            raise AdminError("Ungültige Rolle")
+        _check_role(new_role)
+        _ensure_can_manage(db, actor, u)
+        if new_role != u.role:
+            _ensure_role_grantable(actor, new_role, db)
 
         loses_admin = (
             u.role == "admin"
@@ -212,7 +265,7 @@ def update_user(user_id: int, actor_id: int, data: dict) -> dict:
         return _user_row(u, groups)
 
 
-def delete_user(user_id: int, actor_id: int) -> list[str]:
+def delete_user(user_id: int, actor_id: int, actor: dict | None = None) -> list[str]:
     """Loescht den Benutzer samt Chats, Gruppenmitgliedschaften und Grants.
 
     Returns:
@@ -224,6 +277,7 @@ def delete_user(user_id: int, actor_id: int) -> list[str]:
             raise AdminError("Benutzer nicht gefunden", 404)
         if user_id == actor_id:
             raise AdminError("Du kannst dich nicht selbst löschen", 409)
+        _ensure_can_manage(db, actor, u)
         if u.role == "admin" and u.is_active and _active_admin_count(db, user_id) == 0:
             raise AdminError("Der letzte aktive Admin kann nicht gelöscht werden", 409)
 
@@ -288,10 +342,20 @@ def delete_user(user_id: int, actor_id: int) -> list[str]:
 
 
 def _group_row(g: Group, member_ids: list[int]) -> dict:
+    from sqlalchemy.orm import object_session
+
+    from app.core.models import GroupRole
+
+    db = object_session(g)
+    role_ids = (
+        [r.role_id for r in db.query(GroupRole).filter_by(group_id=g.id)] if db else []
+    )
     return {
+        "role_ids": sorted(role_ids),
         "id": g.id,
         "name": g.name,
         "description": g.description or "",
+        "parent_id": g.parent_id,
         "member_ids": sorted(member_ids),
     }
 
@@ -319,10 +383,45 @@ def _check_group_name(db, name: str, exclude_id: int | None = None) -> str:
     return name
 
 
-def create_group(name: str, description: str = "") -> dict:
+def _ensure_parent_grantable(db, actor: dict | None, parent_id: int | None) -> None:
+    """Unter eine Obergruppe zu haengen, gibt den Mitgliedern deren Rollen (und die der Vorfahren)."""
+    from app.auth import rbac
+
+    ensure_can_grant(
+        actor, rbac.group_inherited_permissions(db, parent_id), "die Rechte der Obergruppe"
+    )
+
+
+def _check_parent(db, parent_id, group_id: int | None = None) -> int | None:
+    """Obergruppe pruefen: existiert, nicht die Gruppe selbst oder eine ihrer Untergruppen (kein Zyklus)."""
+    if parent_id is None:
+        return None
+    try:
+        parent_id = int(parent_id)
+    except (TypeError, ValueError):
+        raise AdminError("Ungültige Obergruppe") from None
+    if not db.query(Group).filter_by(id=parent_id).first():
+        raise AdminError("Obergruppe nicht gefunden", 404)
+    if group_id is not None:
+        parents = dict(db.query(Group.id, Group.parent_id))
+        node, seen = parent_id, set()
+        while node is not None and node not in seen:
+            if node == group_id:
+                raise AdminError("Eine Gruppe kann nicht unter sich selbst oder ihrer Untergruppe liegen")
+            seen.add(node)
+            node = parents.get(node)
+    return parent_id
+
+
+def create_group(
+    name: str, description: str = "", parent_id: int | None = None, actor: dict | None = None
+) -> dict:
     with get_db_service().session_scope() as db:
+        _ensure_parent_grantable(db, actor, parent_id)
         g = Group(
-            name=_check_group_name(db, name), description=(description or "").strip()
+            name=_check_group_name(db, name),
+            description=(description or "").strip(),
+            parent_id=_check_parent(db, parent_id),
         )
         db.add(g)
         db.commit()
@@ -337,7 +436,7 @@ def create_group(name: str, description: str = "") -> dict:
         return _group_row(g, [])
 
 
-def update_group(group_id: int, data: dict) -> dict:
+def update_group(group_id: int, data: dict, actor: dict | None = None) -> dict:
     with get_db_service().session_scope() as db:
         g = db.query(Group).filter_by(id=group_id).first()
         if not g:
@@ -346,6 +445,11 @@ def update_group(group_id: int, data: dict) -> dict:
             g.name = _check_group_name(db, data["name"], exclude_id=group_id)
         if "description" in data:
             g.description = (data["description"] or "").strip()
+        if "parent_id" in data:
+            new_parent = _check_parent(db, data["parent_id"], group_id)
+            if new_parent != g.parent_id:
+                _ensure_parent_grantable(db, actor, new_parent)
+            g.parent_id = new_parent
         db.commit()
         from app.auth import audit
 
@@ -361,7 +465,7 @@ def update_group(group_id: int, data: dict) -> dict:
         return _group_row(g, members)
 
 
-def set_group_members(group_id: int, user_ids: list[int]) -> dict:
+def set_group_members(group_id: int, user_ids: list[int], actor: dict | None = None) -> dict:
     with get_db_service().session_scope() as db:
         g = db.query(Group).filter_by(id=group_id).first()
         if not g:
@@ -373,6 +477,14 @@ def set_group_members(group_id: int, user_ids: list[int]) -> dict:
         existing = {u.id for u in db.query(User).filter(User.id.in_(wanted))}
         if existing != wanted:
             raise AdminError("Mindestens ein Benutzer existiert nicht")
+        added = wanted - {m.user_id for m in db.query(GroupMember).filter_by(group_id=group_id)}
+        if added:
+            # Neue Mitglieder erben die Rechte der Gruppe und ihrer Obergruppen
+            from app.auth import rbac
+
+            ensure_can_grant(
+                actor, rbac.group_inherited_permissions(db, group_id), "die Rechte dieser Gruppe"
+            )
         db.query(GroupMember).filter_by(group_id=group_id).delete()
         for uid in sorted(wanted):
             db.add(GroupMember(group_id=group_id, user_id=uid))
@@ -394,6 +506,10 @@ def delete_group(group_id: int) -> None:
         if not g:
             raise AdminError("Gruppe nicht gefunden", 404)
         db.query(GroupMember).filter_by(group_id=group_id).delete()
+        # Untergruppen ruecken zur Obergruppe der geloeschten Gruppe auf
+        db.query(Group).filter_by(parent_id=group_id).update(
+            {"parent_id": g.parent_id}, synchronize_session=False
+        )
         db.delete(g)
         db.commit()
         from app.auth import audit

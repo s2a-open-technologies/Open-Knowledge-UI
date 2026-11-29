@@ -40,7 +40,7 @@ from app import resources_ready, wait_for_resources
 from app.agent.document_agent import CONVERSATION_ONLY_HINT, DocumentAgent, select_tools
 from app.agent.tools.web_access import build_web_search_tool, pii_client
 from app.auth.access import accessible_knowledge_ids, can_use_model
-from app.auth.users import role_at_least
+from app.auth.users import has_permission
 from app.chat import compaction
 from app.chat.pii_client import PIIFilterUnavailable
 from app.chat.pii_session import (
@@ -260,7 +260,7 @@ def _build_scope(user, session_id, resolved, all_knowledge, sql_knowledge) -> Re
             "display_name": user.get("display_name", ""),
             "groups": user_group_names(user["id"]),
             "external_groups": user.get("external_groups") or [],
-            "is_admin": role_at_least(user["role"], "admin"),
+            "is_admin": has_permission(user, "knowledge.external"),
         },
         collections=tuple(k["collection_name"] for k in all_knowledge),
         session_id=session_id,

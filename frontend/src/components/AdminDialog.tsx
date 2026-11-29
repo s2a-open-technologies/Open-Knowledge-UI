@@ -12,6 +12,7 @@ import { AdminRetrievalPage } from "@/pages/AdminRetrievalPage";
 import { AdminToolsPage } from "@/pages/AdminToolsPage";
 import { AdminUsersPage } from "@/pages/AdminUsersPage";
 import { AdminNav, type AdminTab } from "@/components/AdminNav";
+import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 
 export type { AdminTab };
@@ -26,6 +27,18 @@ const TABS: { id: AdminTab; label: string; icon: ReactNode; page: ReactNode }[] 
   { id: "audit", label: "Protokoll", icon: <ScrollText className="size-4" />, page: <AdminAuditPage /> },
   { id: "connections", label: "Verbindungen", icon: <Plug className="size-4" />, page: <AdminConnectionsPage /> },
 ];
+
+// Recht, das den Bereich oeffnet (eines davon genuegt)
+const TAB_PERMISSIONS: Record<AdminTab, string[]> = {
+  models: ["models.manage"],
+  connections: ["models.manage"],
+  embedding: ["settings.manage"],
+  retrieval: ["retrieval.profiles", "settings.manage"],
+  tools: ["settings.manage"],
+  users: ["users.manage", "groups.manage", "roles.manage"],
+  auth: ["settings.manage"],
+  audit: ["audit.view"],
+};
 
 // Gruppen der Navigation; zwischen ihnen stehen Trenner.
 const GROUPS: { label: string; ids: AdminTab[] }[] = [
@@ -43,7 +56,11 @@ interface AdminDialogProps {
 }
 
 /** Alle Admin-Bereiche in einem Dialog statt in der Seitenleiste. */
-export function AdminDialog({ open, onOpenChange, tab, onTabChange }: AdminDialogProps) {
+export function AdminDialog({ open, onOpenChange, tab: wantedTab, onTabChange }: AdminDialogProps) {
+  const { can } = useAuth();
+  const allowed = (id: AdminTab) => TAB_PERMISSIONS[id].some(can);
+  // Ist der gewünschte Bereich nicht erlaubt, öffnet der erste erlaubte
+  const tab = allowed(wantedTab) ? wantedTab : (GROUPS.flatMap((g) => g.ids).find(allowed) ?? wantedTab);
   // Besuchte Reiter bleiben gemountet (nur ausgeblendet), damit Eingaben beim Wechseln nicht verloren gehen.
   const [visited, setVisited] = useState<AdminTab[]>([tab]);
   useEffect(() => {
@@ -63,7 +80,9 @@ export function AdminDialog({ open, onOpenChange, tab, onTabChange }: AdminDialo
               <p className="text-sm text-muted-foreground">Open Knowledge UI</p>
               <p className="text-xl font-semibold">Administration</p>
             </div>
-            {GROUPS.map((g) => (
+            {GROUPS.map((g) => ({ ...g, ids: g.ids.filter(allowed) }))
+              .filter((g) => g.ids.length > 0)
+              .map((g) => (
               <div
                 key={g.label}
                 className="flex shrink-0 gap-1 md:flex-col md:gap-0.5 md:border-b md:border-border-base md:px-3 md:py-3 md:last:border-b-0"
@@ -95,7 +114,7 @@ export function AdminDialog({ open, onOpenChange, tab, onTabChange }: AdminDialo
           </nav>
           <AdminNav.Provider value={onTabChange}>
             <div className="min-h-0 min-w-0 flex-1">
-              {TABS.filter((t) => visited.includes(t.id) || t.id === tab).map((t) => (
+              {TABS.filter((t) => allowed(t.id) && (visited.includes(t.id) || t.id === tab)).map((t) => (
                 <div key={t.id} className={cn("h-full", t.id !== tab && "hidden")}>
                   {t.page}
                 </div>

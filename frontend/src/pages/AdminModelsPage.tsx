@@ -8,6 +8,7 @@ import {
   Star,
   Share2,
   Trash2,
+  Unlink,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -47,7 +48,10 @@ export function AdminModelsPage() {
   const [configTarget, setConfigTarget] = useState<ModelEntry | null>(null);
   const [cloneSource, setCloneSource] = useState<ModelEntry | null>(null);
   const [cloneName, setCloneName] = useState("");
+  // "copy" = eigenständige Kopie, "linked" = erbt Änderungen des Originals
+  const [cloneKind, setCloneKind] = useState<"copy" | "linked">("copy");
   const [resetTarget, setResetTarget] = useState<ModelEntry | null>(null);
+  const [unlinkTarget, setUnlinkTarget] = useState<ModelEntry | null>(null);
   const [accessTarget, setAccessTarget] = useState<ModelEntry | null>(null);
 
   const load = useCallback(async (refresh = false) => {
@@ -102,14 +106,29 @@ export function AdminModelsPage() {
     }
   };
 
+  const unlink = async () => {
+    if (!unlinkTarget) return;
+    try {
+      await api.post("/api/models/unlink", { ref: unlinkTarget.ref });
+      toast.success("Verknüpfung gelöst");
+      await load();
+      notifyModelsChanged();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setUnlinkTarget(null);
+    }
+  };
+
   const clone = async () => {
     if (!cloneSource || !cloneName.trim()) return;
     try {
       await api.post("/api/models/clone", {
         ref: cloneSource.ref,
         name: cloneName.trim(),
+        linked: cloneKind === "linked",
       });
-      toast.success("Modell geklont");
+      toast.success(cloneKind === "linked" ? "Verknüpfter Klon angelegt" : "Modell geklont");
       setCloneSource(null);
       await load();
       notifyModelsChanged();
@@ -226,7 +245,9 @@ export function AdminModelsPage() {
                           </span>
                         ) : null}
                         <div className="flex shrink-0 items-center gap-1 [&>*]:px-1.5 [&>*]:py-0 [&>*]:text-[10px]">
-                          {m.is_clone ? <Badge variant="secondary">Klon</Badge> : null}
+                          {m.is_clone ? (
+                            <Badge variant="secondary">{m.config?.linked ? "verknüpft" : "Klon"}</Badge>
+                          ) : null}
                           {m.customized ? <Badge variant="outline">angepasst</Badge> : null}
                           {m.config?.knowledge_ids?.length ? (
                             <Badge variant="outline">
@@ -282,11 +303,22 @@ export function AdminModelsPage() {
                           title="Klonen"
                           onClick={() => {
                             setCloneSource(m);
+                            setCloneKind("copy");
                             setCloneName(`${m.name} (Kopie)`);
                           }}
                         >
                           <Copy className="size-4" />
                         </Button>
+                        {m.config?.linked ? (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            title="Verknüpfung lösen (wird zur eigenständigen Kopie)"
+                            onClick={() => setUnlinkTarget(m)}
+                          >
+                            <Unlink className="size-4" />
+                          </Button>
+                        ) : null}
                         {m.is_clone || m.customized ? (
                           <Button
                             variant="ghost"
@@ -329,6 +361,33 @@ export function AdminModelsPage() {
             onKeyDown={(e) => e.key === "Enter" && void clone()}
             autoFocus
           />
+          <div role="radiogroup" aria-label="Art des Klons" className="grid gap-2 sm:grid-cols-2">
+            {(
+              [
+                ["copy", "Kopie", "Übernimmt die jetzigen Einstellungen und ist danach unabhängig vom Original."],
+                ["linked", "Verknüpft", "Erbt alles vom Original, was du nicht selbst überschreibst. Änderungen am Original wirken sofort."],
+              ] as const
+            ).map(([value, label, hint]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={cloneKind === value}
+                onClick={() => setCloneKind(value)}
+                className={cn(
+                  "rounded-lg border p-3 text-left text-sm transition-colors",
+                  cloneKind === value
+                    ? "border-primary bg-primary font-medium text-white"
+                    : "border-border-base bg-surface hover:bg-hover",
+                )}
+              >
+                <span className="block font-medium">{label}</span>
+                <span className={cn("mt-0.5 block text-xs", cloneKind === value ? "text-white/90" : "text-muted-foreground")}>
+                  {hint}
+                </span>
+              </button>
+            ))}
+          </div>
           <DialogFooter>
             <Button variant="secondary" onClick={() => setCloneSource(null)}>
               Abbrechen
@@ -339,6 +398,15 @@ export function AdminModelsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={unlinkTarget !== null}
+        onOpenChange={(o) => !o && setUnlinkTarget(null)}
+        title="Verknüpfung lösen?"
+        description={`„${unlinkTarget?.name ?? ""}“ übernimmt die jetzt wirksamen Werte als eigene und folgt dem Original danach nicht mehr.`}
+        confirmLabel="Lösen"
+        onConfirm={unlink}
+      />
 
       <AccessDialog
         open={accessTarget !== null}

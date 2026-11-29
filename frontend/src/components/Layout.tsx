@@ -39,6 +39,7 @@ import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useIngestion } from "@/context/IngestionContext";
 import { useSessions } from "@/context/SessionsContext";
+import { roleLabel } from "@/lib/roles";
 import { useVersion } from "@/lib/useVersion";
 import type { ChatSession } from "@/lib/types";
 
@@ -85,7 +86,7 @@ function groupSessions(list: ChatSession[]): { label: string; items: ChatSession
 }
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
-  const { logout, user, hasRole } = useAuth();
+  const { logout, user, can } = useAuth();
   const { pref, setPref } = useTheme();
   const { sessions, archived, remove, setArchived } = useSessions();
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -263,7 +264,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                 <span className="min-w-0 flex-1 leading-tight">
                   <span className="block truncate text-sm font-semibold">{user.display_name}</span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {user.role}
+                    {roleLabel(user.role)}
                     {version ? ` · v${version}` : ""}
                   </span>
                 </span>
@@ -280,7 +281,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                 <Library className="size-4" />
                 Meine Ablagen
               </DropdownMenuItem>
-              {hasRole("admin") ? (
+              {can("admin.panel") ? (
                 <DropdownMenuItem onSelect={() => setAdminOpen(true)}>
                   <ShieldCheck className="size-4" />
                   Administration
@@ -331,7 +332,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} />
-      {hasRole("admin") ? (
+      {can("admin.panel") ? (
         <AdminDialog
           open={adminOpen}
           onOpenChange={setAdminOpen}

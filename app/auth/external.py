@@ -34,7 +34,7 @@ from logging import getLogger
 from sqlalchemy import func
 from werkzeug.security import generate_password_hash
 
-from app.auth.users import ROLES, _user_dict
+from app.auth.users import _user_dict
 from app.core.database_service import get_db_service
 from app.core.models import Group, GroupMember, User
 from app.core.settings_service import SettingsService
@@ -74,6 +74,12 @@ OIDC_DEFAULTS = {
 }
 
 
+def _role_names() -> set[str]:
+    from app.auth.roles import role_names
+
+    return role_names()
+
+
 class AuthConfigError(ValueError):
     """Ungueltige Einstellung (lesbare Meldung fuer die Oberflaeche)."""
 
@@ -96,7 +102,7 @@ def load_config() -> dict:
         return {
             "ldap": {**LDAP_DEFAULTS, **_read("AUTH_LDAP")},
             "oidc": {**OIDC_DEFAULTS, **_read("AUTH_OIDC")},
-            "default_role": role if role in ROLES else "user",
+            "default_role": role if role in _role_names() else "user",
             "auto_create": s.get_bool("AUTH_AUTO_CREATE", True),
             "base_url": (s.get("APP_BASE_URL", "") or "").strip().rstrip("/"),
         }
@@ -188,7 +194,7 @@ def save_config(data: dict) -> dict:
                 )
             updates[key] = json.dumps(block)
     if "default_role" in data:
-        if data["default_role"] not in ROLES:
+        if data["default_role"] not in _role_names():
             raise AuthConfigError("Ungültige Standardrolle")
         updates["AUTH_DEFAULT_ROLE"] = data["default_role"]
     if "auto_create" in data:

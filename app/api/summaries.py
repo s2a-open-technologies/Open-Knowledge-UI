@@ -29,7 +29,7 @@ from app.api.errors import ApiError, fail
 from app.api.schemas.common import Success
 from app.api.schemas.summaries import SummaryContent, SummaryFile, SummarySave
 from app.auth.auth import CurrentUser
-from app.auth.users import role_at_least
+from app.auth.users import has_permission
 from app.chat import summaries as summaries_store
 from app.core.database_service import get_db_service
 
@@ -47,7 +47,7 @@ def _format_file_size(size_bytes: int) -> str:
 
 @router.get("/summaries", response_model=list[SummaryFile])
 def summaries(user: CurrentUser):
-    if role_at_least(user["role"], "admin"):
+    if has_permission(user, "admin.panel"):
         summaries_store.adopt_legacy(user["id"])  # Altbestand einmalig dem Admin zuordnen
     summaries_dir = summaries_store.user_dir(user["id"])
     result = []

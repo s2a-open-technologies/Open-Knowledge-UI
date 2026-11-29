@@ -180,6 +180,13 @@ export interface ModelConfig {
   // Nutzer dürfen zusätzlich eigenes Knowledge wählen (Standard an); aus = nur Modell-Knowledge
   allow_extra_knowledge?: boolean;
   ref: string;
+  // Verknüpfter Klon: erbt vom Original, was er nicht in `overrides` selbst setzt
+  linked?: boolean;
+  parent_ref?: string | null;
+  parent_name?: string | null;
+  overrides?: string[];
+  // Feld -> Name des Modells, von dem der wirksame Wert kommt
+  inherited_from?: Record<string, string>;
 }
 
 export interface ModelEntry {
@@ -219,7 +226,8 @@ export interface ModelsResponse {
   param_defaults?: Partial<Record<"temperature" | "top_p" | "top_k" | "max_tokens" | "num_ctx" | "thinking", number | string | null>>;
 }
 
-export type Role = "user" | "editor" | "admin";
+/** Name einer Rolle: eingebaut ("user", "editor", "admin") oder selbst angelegt. */
+export type Role = string;
 
 export interface AuthUser {
   id: number;
@@ -227,6 +235,8 @@ export interface AuthUser {
   display_name: string;
   role: Role;
   auth_source?: AuthSource;
+  /** Wirksame Rechte aus Rolle und Gruppen; "*" = alle */
+  permissions: string[];
 }
 
 export type AuthSource = "local" | "ldap" | "oidc";
@@ -246,12 +256,30 @@ export interface Group {
   id: number;
   name: string;
   description: string;
+  parent_id?: number | null;
   member_ids: number[];
+  role_ids: number[];
+}
+
+export interface RoleInfo {
+  id: number;
+  name: string;
+  description: string;
+  builtin: boolean;
+  permissions: string[];
+  user_count: number;
+  group_ids: number[];
+}
+
+export interface PermissionInfo {
+  key: string;
+  label: string;
+  group: string;
 }
 
 export interface Principals {
   users: { id: number; name: string; username: string }[];
-  groups: { id: number; name: string }[];
+  groups: { id: number; name: string; parent_id?: number | null }[];
 }
 
 export type AccessLevel = "read" | "write";

@@ -56,7 +56,7 @@ export function KnowledgeDetailPage() {
   const kb = `knowledge_id=${encodeURIComponent(id)}`;
   const navigate = useNavigate();
   const { isIngesting } = useIngestion();
-  const { hasRole } = useAuth();
+  const { can } = useAuth();
 
   const [knowledge, setKnowledge] = useState<Knowledge | null>(null);
   const [documents, setDocuments] = useState<UserDocument[]>([]);
@@ -245,7 +245,8 @@ export function KnowledgeDetailPage() {
   const remote = external || sql;
   const sqlSource = sql ? (knowledge.source_config as SqlSource | undefined) : undefined;
   const extSource = external ? (knowledge.source_config as ExternalSource | undefined) : undefined;
-  const isAdmin = hasRole("admin");
+  // Quelle bearbeiten: je nach Art das Recht fuer externe bzw. SQL-Quellen
+  const canEditSource = sql ? can("knowledge.sql") : can("knowledge.external");
   // Externe Quellen sind schreibgeschützt: kein Upload, Einlesen, Löschen oder Neu-Indexieren
   const canWrite = knowledge.can_write && !remote;
   const activeProfile = profiles.find(
@@ -303,13 +304,13 @@ export function KnowledgeDetailPage() {
                   </Link>
                 </Button>
               )}
-              {remote && isAdmin ? (
+              {remote && canEditSource ? (
                 <Button variant="secondary" size="sm" onClick={() => setSourceOpen(true)}>
                   <Pencil className="size-4" />
                   Quelle bearbeiten
                 </Button>
               ) : null}
-              {knowledge.can_write && hasRole("editor") ? (
+              {knowledge.can_write && can("knowledge.share") ? (
                 <Button variant="secondary" size="sm" onClick={() => setAccessOpen(true)}>
                   <Share2 className="size-4" />
                   Freigaben
@@ -445,7 +446,7 @@ export function KnowledgeDetailPage() {
           </p>
         )}
 
-        {sql && isAdmin ? <SqlValuesCard knowledgeId={knowledge.id} /> : null}
+        {sql && can("knowledge.sql") ? <SqlValuesCard knowledgeId={knowledge.id} /> : null}
 
         {remote ? null : (
           <>

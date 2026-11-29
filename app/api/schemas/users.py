@@ -54,17 +54,57 @@ class Group(BaseModel):
     id: int
     name: str
     description: str = ""
+    parent_id: int | None = None
     member_ids: list[int] = []
+    role_ids: list[int] = []
 
 
 class GroupCreate(BaseModel):
     name: str = ""
     description: str = ""
+    parent_id: int | None = None
 
 
 class GroupUpdate(BaseModel):
     name: str | None = None
     description: str | None = None
+    parent_id: int | None = None
+
+
+class GroupRoles(BaseModel):
+    role_ids: list[int] = []
+
+
+class Role(BaseModel):
+    id: int
+    name: str
+    description: str = ""
+    builtin: bool = False
+    permissions: list[str] = []
+    user_count: int = 0
+    group_ids: list[int] = []
+
+
+class RoleCreate(BaseModel):
+    name: str = ""
+    description: str = ""
+    permissions: list[str] = []
+
+
+class RoleUpdate(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    permissions: list[str] | None = None
+
+
+class PermissionInfo(BaseModel):
+    key: str
+    label: str
+    group: str
+
+
+class Permissions(BaseModel):
+    permissions: list[PermissionInfo]
 
 
 class GroupMembers(BaseModel):
@@ -80,6 +120,7 @@ class PrincipalUser(BaseModel):
 class PrincipalGroup(BaseModel):
     id: int
     name: str
+    parent_id: int | None = None
 
 
 class Principals(BaseModel):

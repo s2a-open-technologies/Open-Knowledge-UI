@@ -33,6 +33,7 @@ class UserOut(BaseModel):
     is_active: bool
     auth_source: str
     external_groups: list[str] = []
+    permissions: list[str] = []
 
 
 class Loose(BaseModel):

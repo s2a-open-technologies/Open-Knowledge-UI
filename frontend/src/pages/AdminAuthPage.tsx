@@ -9,7 +9,8 @@ import { Field } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { api, errorMessage } from "@/lib/api";
-import type { Role } from "@/lib/types";
+import { roleLabel } from "@/lib/roles";
+import type { Role, RoleInfo } from "@/lib/types";
 
 interface LdapCfg {
   enabled: boolean;
@@ -78,9 +79,12 @@ export function AdminAuthPage() {
     setGeneral({ default_role: d.default_role, auto_create: d.auto_create, base_url: d.base_url });
   };
 
+  const [roleList, setRoleList] = useState<RoleInfo[]>([]);
+
   const load = useCallback(async () => {
     try {
       apply(await api.get<AuthOverview>("/api/admin/auth"));
+      setRoleList(await api.get<RoleInfo[]>("/api/roles"));
     } catch (e) {
       toast.error(errorMessage(e));
     }
@@ -142,21 +146,24 @@ export function AdminAuthPage() {
           <p className="text-sm text-muted-foreground">
             Anmeldung über LDAP/Active Directory oder OIDC. Die lokale Anmeldung bleibt immer
             erhalten. Gruppen werden über ihren Namen den lokalen Gruppen zugeordnet. Fehlende
-            Gruppen werden nicht angelegt, und Rollen kommen nie aus Gruppen.
+            Gruppen werden nicht angelegt. Rechte kommen aus der Rolle des Kontos und aus den Rollen
+            der zugeordneten Gruppen (Benutzer &amp; Gruppen › Rollen).
           </p>
         </div>
 
         <Card>
           <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
             <Field label="Rolle neuer externer Konten" hint="Befördern kannst du später unter Benutzer & Gruppen.">
-              <Select value={general.default_role} onValueChange={(v) => setGeneral({ ...general, default_role: v as Role })}>
+              <Select value={general.default_role} onValueChange={(v) => setGeneral({ ...general, default_role: v })}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="user">Benutzer</SelectItem>
-                  <SelectItem value="editor">Editor</SelectItem>
-                  <SelectItem value="admin">Admin</SelectItem>
+                  {roleList.map((r) => (
+                    <SelectItem key={r.name} value={r.name}>
+                      {roleLabel(r.name)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </Field>

@@ -8,19 +8,17 @@ import {
   type ReactNode,
 } from "react";
 import { api, setUnauthorizedHandler } from "@/lib/api";
-import type { AuthUser, Role } from "@/lib/types";
+import type { AuthUser } from "@/lib/types";
 
 // Höchstens alle 5 Minuten ein Signal (die Sitzung läuft nach 30 Minuten Leerlauf ab)
 export const KEEPALIVE_EVERY_MS = 5 * 60 * 1000;
-
-const ROLE_ORDER: Role[] = ["user", "editor", "admin"];
 
 interface AuthContextValue {
   authenticated: boolean;
   loading: boolean;
   user: AuthUser | null;
-  // true, wenn die Rolle des Nutzers mindestens `role` ist (admin ⊃ editor ⊃ user).
-  hasRole: (role: Role) => boolean;
+  // true, wenn der Nutzer das Recht hat (aus Rolle und Gruppen, "*" = alle; Katalog: app/auth/permissions.py).
+  can: (permission: string) => boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -84,15 +82,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, [queryClient]);
 
-  const hasRole = useCallback(
-    (role: Role) =>
-      user !== null && ROLE_ORDER.indexOf(user.role) >= ROLE_ORDER.indexOf(role),
+  const can = useCallback(
+    (permission: string) =>
+      user !== null && (user.permissions.includes("*") || user.permissions.includes(permission)),
     [user],
   );
 
   return (
     <AuthContext.Provider
-      value={{ authenticated: user !== null, loading, user, hasRole, login, logout }}
+      value={{ authenticated: user !== null, loading, user, can, login, logout }}
     >
       {children}
     </AuthContext.Provider>

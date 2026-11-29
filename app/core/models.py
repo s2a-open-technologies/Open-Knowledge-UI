@@ -55,7 +55,8 @@ class User(Base):
     uuid = Column(
         String(36), nullable=False, unique=True, default=lambda: str(_uuid.uuid4())
     )
-    role = Column(String(20), nullable=False, default="user")
+    # Name der direkten Rolle (Tabelle roles); Rechte kommen zusaetzlich aus den Rollen der Gruppen
+    role = Column(String(60), nullable=False, default="user")
     is_active = Column(Boolean, nullable=False, default=True)
     # Herkunft des Kontos: 'local' (Passwort hier), 'ldap' oder 'oidc' (extern angemeldet)
     auth_source = Column(
@@ -204,6 +205,11 @@ class ModelConfig(Base):
     base_model = Column(String(255), nullable=False)
     name = Column(String(120))
     is_clone = Column(Boolean, nullable=False, default=False)
+    # Verknuepfter Klon: erbt von dieser Konfiguration alles, was er nicht in ``overrides`` ueberschreibt
+    parent_id = Column(
+        Integer, ForeignKey("model_configs.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    overrides = Column(Text)  # JSON-Liste der selbst gesetzten Felder (nur bei parent_id)
     visible = Column(Boolean, nullable=False, default=True)
     system_prompt = Column(Text)
     params = Column(Text)  # JSON-Objekt
@@ -232,9 +238,46 @@ class Group(Base):
     id = Column(Integer, primary_key=True)
     name = Column(String(80), nullable=False, unique=True)
     description = Column(Text)
+    # Obergruppe (Baum): Mitglieder dieser Gruppe gehoeren auch zu allen Obergruppen
+    parent_id = Column(
+        Integer, ForeignKey("groups.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     def __repr__(self):
         return f"<Group(id={self.id}, name='{self.name}')>"
+
+
+class Role(Base):
+    """Rolle: benannte Menge von Rechten (``permissions.CATALOG``). Eingebaut: user, editor, admin."""
+
+    __tablename__ = "roles"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(60), nullable=False, unique=True)
+    description = Column(Text)
+    builtin = Column(Boolean, nullable=False, default=False, server_default=false())
+
+
+class RolePermission(Base):
+    __tablename__ = "role_permissions"
+
+    role_id = Column(
+        Integer, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True
+    )
+    permission = Column(String(60), primary_key=True)
+
+
+class GroupRole(Base):
+    """Rolle einer Gruppe: alle Mitglieder (und die der Untergruppen) bekommen ihre Rechte."""
+
+    __tablename__ = "group_roles"
+
+    group_id = Column(
+        Integer, ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True
+    )
+    role_id = Column(
+        Integer, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True
+    )
 
 
 class GroupMember(Base):
