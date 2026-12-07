@@ -184,34 +184,3 @@ def set_dimension(knowledge_id: str, dimension: int) -> None:
         if k and not k.embedding_dimension:
             k.embedding_dimension = dimension
             db.commit()
-
-
-def prepare(client) -> None:
-    """Laedt die aktiven Modelle und legt fehlende Collections an (Hintergrund beim Start).
-
-    Fehler (z. B. kein Netz fuer den Download) werden im Modell-Status festgehalten und
-    verhindern den Start nicht; sie erscheinen auf der Admin-Seite "Einlesen & Modelle".
-    """
-    from app.knowledge.service import list_knowledge
-    from app.rag.collections import ensure_collection
-
-    for kb in list_knowledge():
-        if kb["embedding_dimension"] or kb.get("kind") in ("external", "sql"):
-            continue
-        try:
-            dim = mr.get_embedder(knowledge_spec(kb)).dimension
-            set_dimension(kb["id"], dim)
-            ensure_collection(client, kb["collection_name"], dim)
-        except mr.ModelLoadError as e:
-            logger.warning(f"Collection von '{kb['name']}' noch nicht angelegt: {e}")
-    try:
-        spec = embedding_spec()
-        ensure_collection(
-            client, mr.uploads_collection(spec), mr.get_embedder(spec).dimension
-        )
-    except mr.ModelLoadError as e:
-        logger.warning(f"Embedding-Modell nicht verfuegbar: {e}")
-    try:
-        mr.get_reranker(reranker_spec())
-    except mr.ModelLoadError as e:
-        logger.warning(f"Reranking-Modell nicht verfuegbar: {e}")

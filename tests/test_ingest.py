@@ -956,3 +956,19 @@ def test_sink_skips_text_tables(tmp_path):
     sink = make_sink(paths, "doc", "ab12cd34-0000")
     words = pd.DataFrame({"Begriff": ["a", "b"], "Erklärung": ["Text", "Mehr"]})
     assert sink(words, 1) is None and not list(tmp_path.glob("*.csv"))
+
+
+def test_first_ingestion_stores_the_dimension_of_a_fresh_knowledge(db, qd, no_enrichment):
+    """Modelle laden nicht mehr beim Start: das erste Einlesen legt Collection und Dimension fest."""
+    from app.core.models import Knowledge
+
+    s = db.get_session()
+    s.query(Knowledge).update({Knowledge.embedding_dimension: None})
+    s.commit()
+    s.close()
+    assert not knowledge.get_knowledge(None)["embedding_dimension"]
+
+    with make_ingestion(qd):
+        pass
+
+    assert knowledge.get_knowledge(None)["embedding_dimension"] == FakeDense().dimension

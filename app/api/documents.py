@@ -523,6 +523,8 @@ def vectordb(
     collection = knowledge["collection_name"]
 
     try:
+        if not client.collection_exists(collection):  # frisches Knowledge: noch nichts eingelesen
+            return {"documents": [], "next_offset": None, "filenames": [], "limit": limit}
         points, next_offset = client.scroll(
             collection_name=collection,
             limit=limit,

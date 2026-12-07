@@ -119,7 +119,7 @@ def init_resources(preload=False):
 
     # Collections mit bekannter Dimension sofort anlegen (schnell; Dense + HNSW, BM25 mit IDF;
     # bestehende bekommen den IDF-Modifier nachgetragen). Wo die Dimension noch unbekannt ist
-    # (frische Installation), legt model_settings.prepare sie nach dem Laden des Modells an.
+    # (frische Installation), legt das erste Einlesen sie mit der Dimension des Modells an.
     from app.knowledge.service import list_knowledge
     from app.rag.collections import ensure_collection
 
@@ -140,14 +140,9 @@ def init_resources(preload=False):
     data_dir = settings.get("DATA_DIR", "./data")
     summaries_dir = settings.get("SUMMARIES_DIR", "./data/summaries")
 
-    # Embedding- und Reranking-Modell im Hintergrund laden (Download beim ersten Start),
-    # damit die erste Suche bzw. das erste Einlesen nicht darauf wartet.
-    threading.Thread(
-        target=_prepare_models,
-        args=(_qdrant_client,),
-        name="prepare-models",
-        daemon=True,
-    ).start()
+    # Modelle (Embedding, Reranking, BM25) werden NICHT beim Start geladen, sondern beim ersten
+    # Gebrauch (Einlesen, Suche, Test unter Administration); wer TEI/Infinity nutzt, laedt nie ein
+    # lokales Modell. Collections neuer Knowledge entstehen beim ersten Einlesen.
 
     # Modell-Laden: synchron (preload) oder asynchron (Hintergrund-Thread)
     if preload:
@@ -164,15 +159,6 @@ def init_resources(preload=False):
                 "summaries_dir": summaries_dir,
             },
         )
-
-
-def _prepare_models(client):
-    try:
-        from app.rag import model_settings
-
-        model_settings.prepare(client)
-    except Exception as e:
-        logger.warning(f"Modelle konnten nicht vorbereitet werden: {e}")
 
 
 def _load_resources_sync(settings_dict):

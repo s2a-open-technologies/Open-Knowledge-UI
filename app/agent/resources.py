@@ -56,13 +56,7 @@ def load_resources(
     # Sparse (BM25): Sprache je Knowledge (app/rag/sparse.py); die Dense-Modelle kommen aus der Registry
     # (app/rag/models_runtime.py) und werden je Knowledge gewaehlt.
     sparse_embeddings = SparseRouter()  # BM25 je Sprache (app/rag/sparse.py)
-    try:  # Modell jetzt laden (Download), nicht erst bei der ersten Frage
-        from app.rag.sparse import LEGACY_LANGUAGE, default_language
-
-        sparse_embeddings.for_language(default_language())
-        sparse_embeddings.for_language(LEGACY_LANGUAGE)
-    except Exception as e:
-        logger.warning(f"BM25-Modell konnte nicht vorgeladen werden: {e}")
+    # BM25-Encoder je Sprache entstehen beim ersten Gebrauch (SparseRouter.for_language).
 
     # Retriever ueber die Collections des jeweiligen Chat-Requests
     # (siehe app/retrieval.py); ohne Scope gilt der Standard-Bestand.

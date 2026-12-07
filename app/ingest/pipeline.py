@@ -394,6 +394,14 @@ class DocumentIngestion:
 
         ensure_collection(self._get_client(), self.collection_name, self.dimensions)
         self._close_client()
+        # Frisches Knowledge kennt seine Dimension erst jetzt (Modelle laden nicht mehr beim Start)
+        kid = self.knowledge.get("id")
+        if (
+            kid
+            and not self.knowledge.get("embedding_dimension")
+            and self.collection_name == self.knowledge.get("collection_name")
+        ):
+            model_settings.set_dimension(kid, int(self.dimensions))
 
     def _move_processed_file(self, file_path: str):
         """Verschiebt die verarbeitete Datei in den Archiv-Ordner (behaelt die Unterordner-Struktur)"""
