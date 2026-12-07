@@ -65,28 +65,26 @@ RUN if [ "$TORCH_BACKEND" = "cuda" ]; then \
       uv pip install --system --reinstall-package torch --reinstall-package torchvision torch torchvision ; \
     fi
 
-# Embedding- + Sparse-Modell zur Build-Zeit in den Cache laden,
-# damit der Containerstart nicht auf einen Download wartet (Start-Timeout-Fix).
-# Verwendet FastEmbed (ONNX) statt HuggingFace/Torch — schnellerer Start,
-# kein PyTorch-Overhead. Wenn EMBEDDING_MODEL geaendert wird, mit
-# --build-arg EMBEDDING_MODEL=... neu bauen, damit der Name mit dem
-# runtime EMBEDDING_MODEL (DB/Env) uebereinstimmt.
-# Hinweis: fastembed erwartet den HF-Org-Prefix (z. B. sentence-transformers/...).
-ARG EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
-RUN python -c "from fastembed import TextEmbedding; \
-      TextEmbedding(model_name='${EMBEDDING_MODEL}', max_length=512)" \
- && python -c "from langchain_qdrant import FastEmbedSparse; \
-      FastEmbedSparse(model_name='Qdrant/bm25')"
+# Modelle (Embedding, Reranker, Docling, fastembed) werden standardmaessig NICHT ins Image gebacken:
+# Sie laden beim ersten Gebrauch in die Volumes hf-cache / fastembed-cache (Download einmalig, danach
+# im Volume). Das spart rund 2,2 GB im Image, und wer Embedding/Reranking ueber TEI oder Infinity
+# betreibt, laedt nie etwas. Fuer Installationen ohne Internet beim ersten Start:
+#   docker compose build --build-arg PRELOAD_MODELS=true
+# (dann stecken die Standardmodelle im Image und befuellen frische Volumes beim ersten Start).
+ARG PRELOAD_MODELS=false
 
-# Docling-Modelle (Layout/DocLayNet + TableFormer) zur Build-Zeit in den
-# HF-Cache laden, damit der Containerstart nicht auf einen Download wartet.
-# Docling lädt die Gewichte erst beim convert(), nicht beim Instanziieren —
-# deshalb wird hier eine Minimal-PDF (via Pillow, bereits Dep) erzeugt und
-# konvertiert (nutzt die GPU, falls beim Build verfuegbar, sonst CPU).
-# OCR-Engine zur Laufzeit wählbar (OCR_ENGINE, siehe app/components/ocr.py). Das Warmup
-# lädt nur die engine-unabhängigen Layout/TableFormer-Gewichte — bei rapidocr/ocrmac/off
-# ändert sich nichts, die Tesseract-Binary bleibt trotzdem installiert.
-RUN python -c "\
+# fastembed (ONNX): Embedding- und Sparse-Modell. Der Name muss zum EMBEDDING_MODEL der Laufzeit passen;
+# fastembed erwartet den HF-Org-Prefix (z. B. sentence-transformers/...).
+ARG EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+RUN if [ "$PRELOAD_MODELS" = "true" ]; then \
+      python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='${EMBEDDING_MODEL}', max_length=512)" \
+      && python -c "from langchain_qdrant import FastEmbedSparse; FastEmbedSparse(model_name='Qdrant/bm25')"; \
+    fi
+
+# Docling-Modelle (Layout/DocLayNet + TableFormer): Docling laedt die Gewichte erst beim convert(),
+# deshalb wird eine Minimal-PDF konvertiert. Die OCR-Engine ist zur Laufzeit waehlbar (OCR_ENGINE,
+# siehe app/components/ocr.py); die Tesseract-Binary bleibt immer installiert.
+RUN if [ "$PRELOAD_MODELS" = "true" ]; then python -c "\
 from PIL import Image; \
 Image.new('RGB',(100,100),'white').save('/tmp/_warm.pdf'); \
 from docling.document_converter import DocumentConverter, PdfFormatOption; \
@@ -94,17 +92,16 @@ from docling.datamodel.base_models import InputFormat; \
 from docling.datamodel.pipeline_options import PdfPipelineOptions, TesseractCliOcrOptions; \
 conv = DocumentConverter(format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=PdfPipelineOptions(do_ocr=True, do_table_structure=True, ocr_options=TesseractCliOcrOptions(lang=['deu','eng'])))}); \
 conv.convert('/tmp/_warm.pdf'); \
-import os; os.remove('/tmp/_warm.pdf')"
+import os; os.remove('/tmp/_warm.pdf')"; fi
 
-# Standardmodelle fuer Embedding und Reranking (HuggingFace) zur Build-Zeit laden, damit eine
-# frische Installation ohne Download startet. Andere Modelle waehlt man unter
-# Admin > Einlesen & Modelle (Download beim ersten Mal, Cache im Volume hf-cache).
+# Standardmodelle fuer Embedding und Reranking (HuggingFace). Andere Modelle waehlt man unter
+# Administration > Einlesen & Modelle (Download beim ersten Mal, Cache im Volume hf-cache).
 ARG HF_EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
 ARG HF_RERANKER_MODEL=BAAI/bge-reranker-base
-RUN python -c "\
+RUN if [ "$PRELOAD_MODELS" = "true" ]; then python -c "\
 from sentence_transformers import SentenceTransformer, CrossEncoder; \
 SentenceTransformer('${HF_EMBEDDING_MODEL}'); \
-CrossEncoder('${HF_RERANKER_MODEL}')"
+CrossEncoder('${HF_RERANKER_MODEL}')"; fi
 
 # Copy rest of application
 COPY . .
@@ -126,10 +123,12 @@ RUN chmod +x /entrypoint.sh
 # entrypoint wechselt beim Start mit gosu auf dieses Konto und gibt vorher die
 # Daten-/Cache-Verzeichnisse frei (bestehende Volumes sind root-gehoert).
 ARG APP_UID=1000
+# Nicht rekursiv: ein chown -R ueber den Modell-Cache wuerde jede Datei als zweiten Layer ins Image
+# kopieren (bei vorgeladenen Modellen +2 GB). Der entrypoint uebergibt Inhalte beim Start.
 RUN mkdir -p /app/data /app/.cache \
     && useradd --uid "${APP_UID}" --gid 0 --no-create-home --system --shell /usr/sbin/nologin app \
-    && chown -R "${APP_UID}:0" /app/data /app/.cache \
-    && chmod -R g+rwX /app/data /app/.cache
+    && chown "${APP_UID}:0" /app/data /app/.cache \
+    && chmod g+rwX /app/data /app/.cache
 
 EXPOSE 5000
 

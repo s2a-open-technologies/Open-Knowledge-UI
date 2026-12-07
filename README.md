@@ -91,7 +91,7 @@ Danach in dieser Reihenfolge:
 
 1. **Administration › Verbindungen**: LLM-Endpunkt eintragen (Base-URL und Key). Für Embedding/Reranking über TEI oder Infinity den passenden Typ wählen und „Verbindung testen“ drücken.
 2. **Administration › Modelle**: Standardmodell wählen.
-3. **Administration › Einlesen & Modelle**: Embedding- und Reranking-Modell prüfen (der Standard funktioniert ohne Eingriff, beim ersten Start werden die Modelle heruntergeladen).
+3. **Administration › Einlesen & Modelle**: Embedding- und Reranking-Modell prüfen (der Standard funktioniert ohne Eingriff, beim ersten Gebrauch werden die Modelle einmalig heruntergeladen und im Volume `hf-cache` gespeichert; ohne Internet beim ersten Start: Image mit `--build-arg PRELOAD_MODELS=true` bauen).
 4. **Knowledge**: Dokumente hochladen und einlesen, dann im Chat fragen.
 
 ### SQL-Datenbanken als Knowledge
