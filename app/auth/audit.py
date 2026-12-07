@@ -156,7 +156,7 @@ def record(
             session.add(row)
             session.commit()
     except Exception:
-        log.exception("Audit-Eintrag fehlgeschlagen (Aktion %r)", action)
+        log.exception("Audit-Eintrag konnte nicht gespeichert werden")
 
 
 def list_events(

@@ -43,7 +43,8 @@ from tests.test_sanitizer import FakeAgent
 from tests.web import chat_ws, make_app
 
 NAMES = ["Max Mustermann", "Anna Schmidt", "Karl Otto"]
-EMAIL = re.compile(r"[\w.]+@[\w.]+\.\w+")
+# Domain als feste Folge "Label(.Label)+": linear, ohne ueberlappende Gruppen (ReDoS-sicher)
+EMAIL = re.compile(r"[\w.]+@\w[\w-]*(?:\.[\w-]+)+")
 
 
 class EntityGuardLike(BaseHTTPRequestHandler):
