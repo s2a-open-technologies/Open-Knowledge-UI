@@ -212,12 +212,13 @@ jobs:
         with:
           image: ${{ env.IMAGE_NAME }}:${{ env.VERSION }}${{ matrix.tag-suffix }}
           format: cyclonedx-json
+          output-file: sbom-${{ matrix.image }}.cdx.json
           upload-artifact: false
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom-${{ matrix.image }}
-          path: ${{ steps.sbom.outputs.sbomFile }}
+          path: sbom-${{ matrix.image }}.cdx.json
           if-no-files-found: error
 
   sign:
@@ -240,7 +241,7 @@ jobs:
         run: |
           {
             echo "VERSION=${{ needs.meta.outputs.version }}"
-            echo "TAG=${{ env.VERSION }}${{ matrix.tag-suffix }}"
+            echo "TAG=${{ needs.meta.outputs.version }}${{ matrix.tag-suffix }}"
             echo "IMAGE_NAME=${REGISTRY}/${GITHUB_REPOSITORY,,}${{ matrix.name-suffix }}"
           } >> "$GITHUB_ENV"
 
