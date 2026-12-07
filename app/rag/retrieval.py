@@ -89,10 +89,17 @@ class RetrievalScope:
     identity: dict = field(default_factory=dict, compare=False)
     # Hinweise zu nicht erreichbaren Quellen (fuer die Anzeige), vom Retriever befuellt
     warnings: list = field(default_factory=list, compare=False)
+    # Diagramme (Plotly-JSON) aus run_pandas; gehen nur an die Anzeige, nie ans Modell
+    figures: list = field(default_factory=list, compare=False)
     # Nutzer des Requests: bestimmt den Ordner der Analysen (Werkzeuge des Modells)
     user_id: int | None = field(default=None, compare=False)
+    # DeepResearch: Zustand des Modus (leer = aus), URLs, die die Websuche geliefert hat (nur diese darf
+    # research_add abrufen; Wert = Suchanfrage) und neu angelegtes Knowledge fuer die Anzeige
+    research: dict = field(default_factory=dict, compare=False)
+    web_urls: dict = field(default_factory=dict, compare=False)
+    created_knowledge: list = field(default_factory=list, compare=False)
     # SQL-Quellen: (Knowledge-ID, Name, JSON der Konfiguration inkl. Passwort; bleibt im Prozess)
-    sql_sources: tuple[tuple[int, str, str], ...] = field(default=(), compare=False)
+    sql_sources: tuple[tuple[str, str, str], ...] = field(default=(), compare=False)
 
 
 _scope: ContextVar[RetrievalScope | None] = ContextVar("retrieval_scope", default=None)

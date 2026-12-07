@@ -6,7 +6,7 @@ name: Images
 #
 #   ghcr.io/<repo>                    :X.Y.Z, :latest       CUDA-Variante, nur amd64 (NVIDIA-GPU)
 #   ghcr.io/<repo>                    :X.Y.Z-cpu, :latest-cpu   CPU-Variante, amd64 und arm64
-#   ghcr.io/<repo>-tool-worker        :X.Y.Z, :latest       Tool-Worker (Pandas und SQL), amd64 und arm64
+#   ghcr.io/<repo>-tool-worker        :X.Y.Z, :latest       Tool-Worker (Pandas, SQL, Abruf), amd64 und arm64
 #
 # Die Actions sind auf Commit-SHAs gepinnt (Version im Kommentar); Dependabot aktualisiert sie.
 #

@@ -27,6 +27,7 @@ from app.agent.toolworker.client import ToolWorkerUnavailable, get_client
 from app.chat.pii_client import PIIFilterUnavailable
 from app.chat.pii_session import get_session, unavailable_message
 from app.core.phase_logger import Phase, phase_logger
+from app.knowledge.service import get_knowledge
 from app.knowledge.sql import format as fmt
 from app.knowledge.sql import valueindex
 from app.knowledge.sql.config import parse_config
@@ -195,13 +196,15 @@ class SqlTools:
                 kid, name, _raw = _resolve(_unmask(source))
             except _Fail as e:
                 return f"FEHLER: {e}"
-            if not valueindex.has_values(kid):
+            knowledge = get_knowledge(kid)
+            row_id = knowledge["row_id"] if knowledge else None
+            if row_id is None or not valueindex.has_values(row_id):
                 return (
                     f"Für „{name}“ gibt es kein Wertverzeichnis. Suche mit sql_query und LIKE '%…%' "
                     "(Teil des Wortes, ohne Umlaute und Endung)."
                 )
             hits = valueindex.search(
-                kid,
+                row_id,
                 _unmask(term),
                 table=_unmask(table) or None,
                 column=_unmask(column) or None,

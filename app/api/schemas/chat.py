@@ -57,6 +57,7 @@ class ChatMessage(BaseModel):
     model: str | None = None
     # Letztes Frage-Antwort-Paar der Session ersetzen ("Neu erzeugen")
     regenerate: bool = False
+    research: bool = False  # DeepResearch-Modus (Websuche -> eigenes Knowledge)
 
 
 class StopRequest(BaseModel):

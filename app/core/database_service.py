@@ -676,6 +676,7 @@ class DatabaseService:
         markdown_path: str | None = None,
         parser_version: int | None = None,
         uploaded_by: int | None = None,
+        source_meta: str | None = None,
     ) -> UserDocument:
         """Dokument-Zuordnung erstellen"""
         db = self.get_session()
@@ -687,6 +688,7 @@ class DatabaseService:
                 markdown_path=markdown_path,
                 parser_version=parser_version,
                 uploaded_by=uploaded_by,
+                source_meta=source_meta,
             )
             db.add(doc)
             db.commit()

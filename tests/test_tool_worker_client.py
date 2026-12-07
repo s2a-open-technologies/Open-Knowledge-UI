@@ -96,3 +96,43 @@ def test_overrides_are_kept_per_role():
     assert wc.get_client("pandas") is a and wc.get_client("sql") is b
     wc.set_override(None, "pandas")
     wc.set_override(None, "sql")
+
+
+def test_office_to_pdf_encodes_the_file_and_decodes_the_pdf():
+    import base64
+
+    from app.agent.toolworker.client import ToolWorkerClient, ToolWorkerUnavailable
+
+    seen = {}
+
+    def transport(method, path, payload, timeout):
+        seen.update(path=path, payload=payload, timeout=timeout)
+        return 200, {"ok": True, "pdf": base64.b64encode(b"%PDF-1").decode()}
+
+    client = ToolWorkerClient("http://x", "t", transport=transport)
+    assert client.office_to_pdf(b"abc", ".docx", timeout_s=10) == b"%PDF-1"
+    assert seen["path"] == "/v1/office/to-pdf" and base64.b64decode(seen["payload"]["data"]) == b"abc"
+    assert seen["timeout"] > 10  # Netzwerk-Zuschlag
+
+    import pytest
+
+    for status, body in ((401, {}), (200, {"ok": False, "error": "kaputt"}), (500, {})):
+        bad = ToolWorkerClient("http://x", "t", transport=lambda *a, s=status, b=body: (s, b))
+        with pytest.raises(ToolWorkerUnavailable):
+            bad.office_to_pdf(b"x", ".docx")
+
+
+def test_extra_files_are_sent_only_when_given():
+    c, calls = client_with(200, {"ok": True, "output": "x"})
+    c.run_pandas("a.csv", "result=1", **LIMITS)
+    assert "extra_files" not in calls[0][2]
+    c.run_pandas("a.csv", "result=1", extra_files=["b.csv"], **LIMITS)
+    assert calls[1][2]["extra_files"] == ["b.csv"]
+
+
+def test_figures_are_handed_over_separately_from_the_text():
+    fig = {"data": [{"type": "bar"}], "layout": {}}
+    c, _ = client_with(200, {"ok": True, "output": "Diagramm 1 …", "figures": [fig, "kaputt"]})
+    got: list = []
+    assert c.run_pandas("a.csv", "x", figures_out=got, **LIMITS) == "Diagramm 1 …"
+    assert got == [fig]

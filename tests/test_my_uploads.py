@@ -60,7 +60,7 @@ def test_knowledge_uploads_are_not_listed_in_my_uploads_but_the_uploader_can_del
     ed, other = add_user(db, "ed", "editor"), add_user(db, "other", "editor")
     c = upload_and_ingest(app, qd, ed, "vertrag.md", DOC)
     assert scroll_all(qd)
-    doc = get_db_service().get_all_documents(knowledge.get_knowledge(None)["id"])[0]
+    doc = get_db_service().get_all_documents(knowledge.get_knowledge(None)["row_id"])[0]
     md_file = Path(doc.markdown_path)
     assert md_file.is_file()
 
@@ -75,7 +75,7 @@ def test_knowledge_uploads_are_not_listed_in_my_uploads_but_the_uploader_can_del
 
     assert c.delete(f"/api/documents/{doc.id}").status_code == 200
     assert scroll_all(qd) == [] and not md_file.exists()
-    assert get_db_service().get_all_documents(knowledge.get_knowledge(None)["id"]) == []
+    assert get_db_service().get_all_documents(knowledge.get_knowledge(None)["row_id"]) == []
     assert client_for(app, other).get("/api/my-uploads").json() == []
 
 
@@ -84,7 +84,7 @@ def test_uploader_may_delete_own_document_without_write_access_to_the_knowledge_
 ):
     ed = add_user(db, "ed", "editor")
     c = upload_and_ingest(app, qd, ed, "vertrag.md", DOC)
-    doc = get_db_service().get_all_documents(knowledge.get_knowledge(None)["id"])[0]
+    doc = get_db_service().get_all_documents(knowledge.get_knowledge(None)["row_id"])[0]
     stranger = add_user(db, "fremd", "user")
     # der Nutzer verliert die Editor-Rolle, bleibt aber Eigentuemer seiner Datei
     s = db.get_session()
@@ -107,7 +107,7 @@ def test_knowledge_delete_route_removes_markdown_vectors_and_tables(
 ):
     ed = add_user(db, "ed", "editor")
     c = upload_and_ingest(app, qd, ed, "vertrag.md", DOC)
-    doc = get_db_service().get_all_documents(knowledge.get_knowledge(None)["id"])[0]
+    doc = get_db_service().get_all_documents(knowledge.get_knowledge(None)["row_id"])[0]
     md_file = Path(doc.markdown_path)
     assert c.delete(f"/api/documents/{doc.id}").status_code == 200
     assert scroll_all(qd) == [] and not md_file.exists()

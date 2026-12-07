@@ -106,6 +106,30 @@ def download_summary_docx(filename: str, user: CurrentUser):
     )
 
 
+@router.get("/summaries/{filename:path}/download-pdf")
+def download_summary_pdf(filename: str, user: CurrentUser):
+    """PDF: das DOCX (gleiche Formatierung) wird im Tool-Worker mit LibreOffice umgewandelt."""
+    from urllib.parse import quote
+
+    from app.agent.toolworker.client import ToolWorkerUnavailable, get_client
+
+    file_path = _existing_summary(user, filename)
+    try:
+        docx = summaries_store.markdown_to_docx(file_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        raise internal_error("Die PDF-Datei konnte nicht erzeugt werden", e)
+    try:
+        data = get_client().office_to_pdf(docx, ".docx")
+    except ToolWorkerUnavailable as e:
+        raise ApiError(503, f"PDF-Erzeugung gerade nicht möglich ({e})", success=False)
+    name = file_path.with_suffix(".pdf").name
+    return Response(
+        data,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
+    )
+
+
 @router.get("/summaries/{filename:path}", response_model=SummaryContent)
 def read_summary(filename: str, user: CurrentUser):
     file_path = _safe_summary_path(user, filename)

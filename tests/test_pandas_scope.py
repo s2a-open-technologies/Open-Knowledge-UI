@@ -135,3 +135,31 @@ def test_exec_is_gone_from_the_app():
     from app.agent.tools import custom_tools
 
     assert "exec(" not in inspect.getsource(custom_tools.CustomTools.run_pandas)
+
+
+def test_extra_files_join_tables_but_only_from_the_selected_knowledge(tools):
+    t, data = tools
+    (data / "knowledge_2" / "namen.csv").write_text("monat,name\njan,Januar\nfeb,Februar\n")
+    use_scope(data, ("", "."), ("knowledge_2/", "knowledge_2"))
+    out = t.run_pandas(
+        "umsatz.csv",
+        "result = duckdb_sql('select n.name, u.betrag from t1 u join t2 n using (monat) order by 1')",
+        extra_files=["knowledge_2/namen.csv"],
+    )
+    assert "Februar" in out and "250" in out and "Januar" in out
+
+    use_scope(data, ("", "."))  # knowledge_2 ist nicht Teil dieser Anfrage
+    nope = t.run_pandas("umsatz.csv", "result = 1", extra_files=["knowledge_2/namen.csv"])
+    assert nope.startswith("FEHLER") and "nicht verfügbar" in nope
+    geheim = t.run_pandas("umsatz.csv", "result = 1", extra_files=["knowledge_3/geheim.csv"])
+    assert geheim.startswith("FEHLER") and "9999" not in geheim
+
+
+def test_figures_go_to_the_scope_and_not_into_the_text_for_the_model(tools):
+    t, data = tools
+    scope = use_scope(data, ("", "."))
+    sc = retrieval.get_scope_or_none()
+    out = t.run_pandas("umsatz.csv", "result = px.bar(df, x='monat', y='betrag')")
+    assert "Diagramm 1" in out and "250" not in out
+    assert len(sc.figures) == 1 and sc.figures[0]["data"][0]["type"] == "bar"
+    del scope

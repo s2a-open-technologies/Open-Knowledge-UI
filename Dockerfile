@@ -2,7 +2,7 @@
 # --- Stage 1: React-Frontend bauen -------------------------------------------
 # Separater Node-Build-Layer; das Ergebnis (statische Assets) wird in das
 # Runtime-Image kopiert. Node ist zur Laufzeit nicht noetig.
-FROM node:22-slim@sha256:c3de60bf2f9dd0ac6370e6117950ff62d6e339527e7472301c9c78a017978392 AS frontend
+FROM node:26-slim@sha256:0d1e33586362bb9e608c4e751e7a9e7edb55c9ac11461ed5666af696cc461dd4 AS frontend
 
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./frontend/
@@ -14,7 +14,7 @@ RUN cd frontend && npm run build
 
 
 # --- Stage 2: Python-Runtime -------------------------------------------------
-FROM python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258
+FROM python:3.14-slim-bookworm@sha256:48b13b003dda20b16f9442b8475aa05fe21bf6579a8c881db92ffb4d8fd20f83
 
 LABEL maintainer="open-knowledge-ui"
 

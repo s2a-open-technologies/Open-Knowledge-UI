@@ -22,6 +22,12 @@ interface ToolWorkerView {
   sql_max_cell_chars: number;
   sql_reachable: boolean;
   sql_version: string;
+  fetch_url: string;
+  fetch_timeout_s: number;
+  fetch_max_pages: number;
+  fetch_max_chars: number;
+  fetch_reachable: boolean;
+  fetch_version: string;
 }
 
 // Status und Limits des Tool-Workers (führt Pandas-Code isoliert in einem eigenen Container aus).
@@ -43,7 +49,7 @@ export function ToolWorkerCard() {
 
   if (!cfg) return null;
 
-  type NumKey = "timeout_s" | "memory_mb" | "max_output_chars" | "sql_row_limit" | "sql_timeout_s" | "sql_max_cell_chars";
+  type NumKey = "timeout_s" | "memory_mb" | "max_output_chars" | "sql_row_limit" | "sql_timeout_s" | "sql_max_cell_chars" | "fetch_timeout_s" | "fetch_max_pages" | "fetch_max_chars";
   const num = (k: NumKey, label: string, hint: string) => (
     <div className="space-y-1">
       <Label className="text-xs">{label}</Label>
@@ -60,6 +66,7 @@ export function ToolWorkerCard() {
     setSaving(true);
     try {
       const { url, timeout_s, memory_mb, max_output_chars, sql_url, sql_row_limit, sql_timeout_s, sql_max_cell_chars } = cfg;
+      const { fetch_url, fetch_timeout_s, fetch_max_pages, fetch_max_chars } = cfg;
       setCfg(
         await api.put<ToolWorkerView>("/api/admin/tool-worker", {
           url,
@@ -70,6 +77,10 @@ export function ToolWorkerCard() {
           sql_row_limit,
           sql_timeout_s,
           sql_max_cell_chars,
+          fetch_url,
+          fetch_timeout_s,
+          fetch_max_pages,
+          fetch_max_chars,
         }),
       );
       toast.success("Gespeichert");
@@ -87,8 +98,9 @@ export function ToolWorkerCard() {
           <div>
             <h2 className="font-semibold">Tool-Worker</h2>
             <p className="text-sm text-muted-foreground">
-              Pandas-Auswertungen (CSV/Excel) laufen isoliert in einem eigenen Container. Ohne erreichbaren Worker
-              meldet die Auswertung „Codeausführung nicht verfügbar“, der Chat läuft weiter.
+              Pandas-Auswertungen (CSV/Excel), Diagramme und die Umwandlung von Word/ODT laufen isoliert in einem eigenen
+              Container. Ohne erreichbaren Worker gibt es diese Funktionen nicht (Meldung „Codeausführung nicht
+              verfügbar“), der Chat läuft weiter.
             </p>
           </div>
           <span
@@ -134,6 +146,31 @@ export function ToolWorkerCard() {
           {num("sql_row_limit", "Max. Zeilen", "1–1000")}
           {num("sql_timeout_s", "Zeitlimit (s)", "1–120")}
           {num("sql_max_cell_chars", "Zelle (Zeichen)", "50–5000")}
+        </div>
+        <div className="flex items-start justify-between gap-2 pt-2">
+          <div>
+            <h3 className="text-sm font-semibold">Abruf-Worker (DeepResearch)</h3>
+            <p className="text-xs text-muted-foreground">
+              Holt Webseiten, die die Websuche geliefert hat. Nur öffentliche Adressen, in einem eigenen Netz ohne
+              Zugriff auf Datenbanken. Ohne erreichbaren Worker gibt es DeepResearch nicht.
+            </p>
+          </div>
+          <span
+            className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${
+              cfg.fetch_reachable ? "bg-emerald-500/15 text-emerald-600" : "bg-destructive/15 text-destructive"
+            }`}
+          >
+            {cfg.fetch_reachable ? `Erreichbar${cfg.fetch_version ? ` · v${cfg.fetch_version}` : ""}` : "Nicht erreichbar"}
+          </span>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Adresse</Label>
+          <Input value={cfg.fetch_url} onChange={(e) => setCfg({ ...cfg, fetch_url: e.target.value })} />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {num("fetch_timeout_s", "Zeitlimit je Seite (s)", "1–60")}
+          {num("fetch_max_pages", "Seiten je Recherche", "1–50")}
+          {num("fetch_max_chars", "Zeichen je Seite", "5000–500000")}
         </div>
         <Button size="sm" onClick={save} disabled={saving}>
           {saving ? <Loader2 className="size-4 animate-spin" /> : null}

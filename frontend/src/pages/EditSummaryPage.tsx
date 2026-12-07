@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Download, Save } from "lucide-react";
+import { ArrowLeft, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Markdown } from "@/components/Markdown";
+import { SummaryDownloadMenu } from "@/components/SummaryDownloadMenu";
 import { api, errorMessage } from "@/lib/api";
 import type { SummaryContent } from "@/lib/types";
 
@@ -53,22 +54,7 @@ export function EditSummaryPage() {
           <h1 className="text-xl font-semibold">{filename}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" asChild>
-            <a href={`/api/summaries/${encoded}/download-md`}>
-              <Download className="size-4" />
-              MD Download
-            </a>
-          </Button>
-          <Button
-            size="sm"
-            className="bg-emerald-600 text-white hover:bg-emerald-700"
-            asChild
-          >
-            <a href={`/api/summaries/${encoded}/download-docx`}>
-              <Download className="size-4" />
-              DOCX Download
-            </a>
-          </Button>
+          <SummaryDownloadMenu filename={filename} />
           <Button size="sm" onClick={save} disabled={saving}>
             <Save className="size-4" />
             {saving ? "Speichern…" : "Speichern"}

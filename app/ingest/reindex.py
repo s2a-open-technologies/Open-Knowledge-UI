@@ -30,6 +30,7 @@ geparst; fehlt es, wird das Markdown notduerftig aus den alten Chunks zusammenge
 Ueberschriften).
 """
 
+import json
 import re
 import threading
 import time
@@ -74,7 +75,7 @@ def status() -> dict:
         }
 
 
-def is_locked(knowledge_id: int | None) -> bool:
+def is_locked(knowledge_id: str | None) -> bool:
     """Waehrend des Neu-Indexierens sind Einlesen/Loeschen/Umbenennen dieses Knowledge gesperrt."""
     with _lock:
         if not _state["running"]:
@@ -85,7 +86,7 @@ def is_locked(knowledge_id: int | None) -> bool:
         )
 
 
-def start(knowledge_ids: list[int], client, sparse, wait: bool = False) -> None:
+def start(knowledge_ids: list[str], client, sparse, wait: bool = False) -> None:
     """Startet den Hintergrund-Job fuer die Knowledge-Bereiche (nacheinander).
 
     Raises:
@@ -179,7 +180,7 @@ def reindex_knowledge(
     paths = kb_store.knowledge_paths(k)
     old_collection = k["collection_name"]
     new_collection = next_collection_name(client, old_collection)
-    documents = get_db_service().get_all_documents(k["id"])
+    documents = get_db_service().get_all_documents(k["row_id"])
 
     ensure_collection(client, new_collection, dimension)
     try:
@@ -201,6 +202,7 @@ def reindex_knowledge(
                     sparse,
                     uploaded_by=doc.uploaded_by,
                     uploaded_at=doc.uploaded_at,
+                    source_meta=_source_meta(doc),
                 )
             else:
                 logger.warning(f"Kein Inhalt für '{doc.filename}', wird übersprungen")
@@ -233,6 +235,15 @@ def _drop(client, collection: str) -> None:
         client.delete_collection(collection)
     except Exception as e:
         logger.warning(f"Collection '{collection}' konnte nicht gelöscht werden: {e}")
+
+
+def _source_meta(doc: UserDocument) -> dict | None:
+    """Herkunftsangaben einer Webseite (DeepResearch); sie gehoeren in jeden Chunk."""
+    try:
+        meta = json.loads(doc.source_meta) if doc.source_meta else None
+    except ValueError:
+        return None
+    return meta if isinstance(meta, dict) else None
 
 
 def _markdown_for(

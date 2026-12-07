@@ -84,7 +84,7 @@ def test_deleting_a_document_after_reindex_also_removes_the_archived_original(
     for p in scroll_all(qd):
         qd.set_payload("open_knowledge_ui", {"source": "vertrag.md"}, points=[p.id])
 
-    doc = get_db_service().get_all_documents(knowledge.get_knowledge(None)["id"])[0]
+    doc = get_db_service().get_all_documents(knowledge.get_knowledge(None)["row_id"])[0]
     assert c.delete(f"/api/documents/{doc.id}").status_code == 200
     assert not archived.exists()
 
@@ -105,7 +105,7 @@ def test_deleting_a_user_removes_summaries_attachments_and_detaches_references(d
         UserDocument(
             document_id="doc-1",
             filename="x.md",
-            knowledge_id=knowledge.get_knowledge(None)["id"],
+            knowledge_id=knowledge.get_knowledge(None)["row_id"],
             uploaded_by=gf["id"],
         )
     )
@@ -184,7 +184,7 @@ def test_viewing_someone_elses_knowledge_document_is_recorded(app, db, qd, no_en
     ed = add_user(db, "ed", "editor")
     reader = add_user(db, "leser", "user")
     c = upload_and_ingest(app, qd, ed, "vertrag.md", DOC)
-    doc = get_db_service().get_all_documents(knowledge.get_knowledge(None)["id"])[0]
+    doc = get_db_service().get_all_documents(knowledge.get_knowledge(None)["row_id"])[0]
 
     assert c.get(f"/api/documents/{doc.id}/markdown").status_code == 200
     assert "document_view" not in _actions()  # eigener Upload

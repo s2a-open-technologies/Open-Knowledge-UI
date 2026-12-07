@@ -16,14 +16,36 @@ describe("applyStreamEvent", () => {
   it("zweimal angewendet auf dieselbe Nachricht doppelt nichts (StrictMode)", () => {
     const event = { tool_start: "search", token: "x" };
     expect(applyStreamEvent(base, event)).toEqual(applyStreamEvent(base, event));
-    expect(applyStreamEvent(base, event).tools).toHaveLength(1);
+    expect(applyStreamEvent(base, event).timeline).toEqual([
+      { kind: "tool", name: "search", status: "running" },
+    ]);
   });
 
   it("schliesst das laufende Werkzeug und beendet das Streaming", () => {
     let m = applyStreamEvent({ ...base, streaming: true }, { tool_start: "search" });
     m = applyStreamEvent(m, { tool_end: "search" });
-    expect(m.tools).toEqual([{ name: "search", status: "done" }]);
+    expect(m.timeline).toEqual([
+      { kind: "tool", name: "search", status: "done" },
+    ]);
     expect(applyStreamEvent(m, { done: true }).streaming).toBe(false);
+  });
+
+  it("haengt Denktext an den laufenden Block und beginnt nach reasoning_new neu", () => {
+    let m = applyStreamEvent(base, { reasoning: "Erst" });
+    m = applyStreamEvent(m, { reasoning: " nachdenken." });
+    expect(m.timeline).toEqual([
+      { kind: "reasoning", text: "Erst nachdenken." },
+    ]);
+
+    m = applyStreamEvent(m, { reasoning_new: true, reasoning: "Neuer Block." });
+    m = applyStreamEvent(m, { tool_start: "search" });
+    m = applyStreamEvent(m, { reasoning: "Nach dem Tool." });
+
+    expect(
+      (m.timeline ?? []).map((item) =>
+        item.kind === "reasoning" ? item.text : item.name,
+      ),
+    ).toEqual(["Erst nachdenken.", "Neuer Block.", "search", "Nach dem Tool."]);
   });
 
   it("fuegt Quellen ohne Duplikate hinzu", () => {
@@ -81,5 +103,15 @@ describe("visibleImageIds", () => {
     const list = [att("a.png", "ready"), att("b.pdf", "ready"), att("c.png", "error"), att("d.png", "uploading")];
     expect(visibleImageIds(list, true)).toEqual(["a.png"]);
     expect(visibleImageIds(list, false)).toEqual([]);
+  });
+});
+
+describe("tool_figure", () => {
+  it("sammelt Diagramme an der Antwort", () => {
+    const base = { role: "assistant" as const, content: "", streaming: true };
+    const fig = { data: [{ type: "bar", x: ["a"], y: [1] }] };
+    const m = applyStreamEvent(applyStreamEvent(base, { tool_figure: fig }), { tool_figure: fig });
+    expect(m.figures).toHaveLength(2);
+    expect(base).not.toHaveProperty("figures");
   });
 });

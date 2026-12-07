@@ -542,7 +542,7 @@ def test_chat_denies_models_without_access_and_never_leaks_knowledge(
     assert chat_env == []  # weder Agent noch Scope wurden angefasst
 
 
-def test_model_knowledge_is_searchable_without_own_grant(app, db, conn, chat_env):
+def test_model_knowledge_needs_its_own_grant(app, db, conn, chat_env):
     secret = knowledge.create_knowledge("Nur fuer das Modell")
     ref = store.make_base_ref(conn["id"], "team")
     store.save_model_config(ref, {"knowledge_ids": [secret["id"]], "is_public": True})
@@ -551,6 +551,10 @@ def test_model_knowledge_is_searchable_without_own_grant(app, db, conn, chat_env
     chat(
         client_for(app, u), model=ref, knowledge_ids=[]
     )  # Request waehlt bewusst nichts
+    assert chat_env[-1].collections == ()
+
+    access.add_grant("knowledge", secret["id"], "user", u["id"], "read")
+    chat(client_for(app, u), model=ref, knowledge_ids=[])
     assert chat_env[-1].collections == (secret["collection_name"],)
 
 

@@ -165,10 +165,10 @@ def rerank_score(_model: str, query: str, texts: list[str]) -> list[float]:
     return mr.get_reranker(reranker_spec()).score(query, texts)
 
 
-def stamp_knowledge(knowledge_id: int, spec: mr.ModelSpec, dimension: int) -> None:
+def stamp_knowledge(knowledge_id: str, spec: mr.ModelSpec, dimension: int) -> None:
     """Setzt Modell, Dimension und Signatur eines Knowledge (nach Anlage bzw. Neu-Indexieren)."""
     with get_db_service().session_scope(commit=False) as db:
-        k = db.query(Knowledge).filter_by(id=knowledge_id).first()
+        k = db.query(Knowledge).filter_by(uuid=knowledge_id).first()
         if k:
             k.embedding_spec = json.dumps(spec.to_dict())
             k.embedding_model = spec.model
@@ -178,9 +178,9 @@ def stamp_knowledge(knowledge_id: int, spec: mr.ModelSpec, dimension: int) -> No
             db.commit()
 
 
-def set_dimension(knowledge_id: int, dimension: int) -> None:
+def set_dimension(knowledge_id: str, dimension: int) -> None:
     with get_db_service().session_scope(commit=False) as db:
-        k = db.query(Knowledge).filter_by(id=knowledge_id).first()
+        k = db.query(Knowledge).filter_by(uuid=knowledge_id).first()
         if k and not k.embedding_dimension:
             k.embedding_dimension = dimension
             db.commit()

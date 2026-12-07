@@ -66,10 +66,12 @@ def reset() -> None:
         _uuids.clear()
 
 
-def forget(kind: str, owner_id: int) -> None:
+def forget(kind: str, owner_id: int | str) -> None:
     """Zwischengespeicherte UUID einer ID vergessen (nach dem Loeschen: IDs koennen neu vergeben werden)."""
     with _lock:
-        _uuids.pop((kind, int(owner_id)), None)
+        _uuids.pop((kind, owner_id), None)
+        if str(owner_id).isdigit():
+            _uuids.pop((kind, int(owner_id)), None)
 
 
 # --- Datenbankzugriff (Core, wahlweise ueber eine vorhandene Verbindung) ------------------
@@ -88,10 +90,15 @@ def _run(conn, fn):
         return fn(own)
 
 
-def owner_uuid(kind: str, owner_id: int, conn=None) -> str:
-    """UUID eines Nutzers bzw. Knowledge-Bereichs zur numerischen ID."""
+def owner_uuid(kind: str, owner_id: int | str, conn=None) -> str:
+    """UUID eines Nutzers bzw. Knowledge-Bereichs.
+
+    Knowledge wird oeffentlich bereits ueber seine UUID angesprochen; Nutzer ueber die numerische ID.
+    """
     if kind not in KINDS:
         raise ValueError(f"Unbekannte Schluesselart: {kind}")
+    if kind == KNOWLEDGE and isinstance(owner_id, str) and not owner_id.isdigit():
+        return owner_id
     cache_key = (kind, int(owner_id))
     with _lock:
         cached = _uuids.get(cache_key)

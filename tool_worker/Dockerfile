@@ -1,13 +1,21 @@
 # Basis-Images auf Manifest-Digest gepinnt (multi-arch, amd64+arm64); Dependabot aktualisiert den Digest zusammen mit dem Tag.
-FROM python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258
+FROM python:3.14-slim-bookworm@sha256:48b13b003dda20b16f9442b8475aa05fe21bf6579a8c881db92ffb4d8fd20f83
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /srv
 
 # Ein Image fuer beide Rollen (TOOL_WORKER_ROLE=pandas|sql). MSSQL ueber pymssql (FreeTDS im Wheel):
 # kein Microsoft-ODBC-Treiber noetig.
-RUN pip install "pandas>=2.2" "numpy>=1.26" "openpyxl>=3.1.5" "charset-normalizer>=3.3" "fastapi>=0.162" "uvicorn>=0.54" "pydantic>=2.12" \
-    "sqlalchemy>=2.0" "psycopg[binary]>=3.2" "pymysql>=1.1" "pymssql>=2.3" "sqlglot>=25.0"
+# LibreOffice nur fuer die Seitenvorschau von Word/ODT (POST /v1/office/to-pdf, Pandas-Rolle: ohne Netz,
+# nicht als root). Schriften mit gleichen Metriken wie Arial/Times/Calibri, damit Umbrueche halten.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libreoffice-writer fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core \
+    && apt-get clean && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /usr/lib/libreoffice/share/gallery /usr/lib/libreoffice/share/template
+
+RUN pip install "pandas>=2.2" "numpy>=1.26" "openpyxl>=3.1.5" "charset-normalizer>=3.3" "duckdb>=1.4" "scipy>=1.14" "statsmodels>=0.14" "plotly>=6" "httpx>=0.28" "trafilatura>=2.1" "fastapi>=0.162" "uvicorn>=0.54" "pydantic>=2.12" \
+    "sqlalchemy>=2.0" "psycopg[binary]>=3.2" "pymysql>=1.1" "pymssql>=2.3" "sqlglot>=25.0" \
+    && find /usr/local/lib/python3.14/site-packages -type d \( -name tests -o -name test \) -prune -exec rm -rf {} +
 
 COPY tool_worker /srv/tool_worker
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin worker

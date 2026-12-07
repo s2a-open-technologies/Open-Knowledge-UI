@@ -28,7 +28,7 @@ from app.auth.auth import CurrentUser
 from app.ingest import reindex
 
 
-def abort_if_reindexing(knowledge_id: int) -> None:
+def abort_if_reindexing(knowledge_id: str) -> None:
     """409, solange das Knowledge neu indexiert wird (Schreibzugriffe warten)."""
     if reindex.is_locked(knowledge_id):
         raise fail("Das Knowledge wird gerade neu indexiert", 409)
@@ -65,7 +65,7 @@ def public_base_url(request, configured: str | None = None) -> str:
     return configured or str(request.base_url).rstrip("/")
 
 
-def require_knowledge(knowledge_id: int | None, user: dict, level: str) -> dict:
+def require_knowledge(knowledge_id: str | None, user: dict, level: str) -> dict:
     """Bereich laden und Zugriff pruefen (``level``: "read" oder "write"); sonst 404, damit
     nicht verraten wird, ob es ihn gibt. ``None`` steht fuer den Standard-Bereich."""
     from app.auth.access import can_access_knowledge
@@ -77,26 +77,27 @@ def require_knowledge(knowledge_id: int | None, user: dict, level: str) -> dict:
     return knowledge
 
 
-async def _requested_knowledge_id(request) -> int | None:
-    """``knowledge_id`` aus Query, Formular oder JSON-Body (in dieser Reihenfolge)."""
-    kid = as_int(request.query_params.get("knowledge_id"))
+async def _requested_knowledge_id(request) -> str | None:
+    """``knowledge_id`` (UUID) aus Query, Formular oder JSON-Body (in dieser Reihenfolge)."""
+    raw = request.query_params.get("knowledge_id")
     content_type = request.headers.get("content-type", "")
-    if kid is None and (
+    if raw is None and (
         content_type.startswith("multipart/form-data")
         or content_type.startswith("application/x-www-form-urlencoded")
     ):
-        kid = as_int((await request.form()).get("knowledge_id"))
-    if kid is None and content_type.startswith("application/json"):
+        raw = (await request.form()).get("knowledge_id")
+    if raw is None and content_type.startswith("application/json"):
         try:
             body = await request.json()
         except ValueError:
             body = None
         if isinstance(body, dict):
-            kid = as_int(body.get("knowledge_id"))
-    return kid
+            raw = body.get("knowledge_id")
+    text = str(raw).strip() if raw not in (None, "") else ""
+    return text or None
 
 
-def _check_knowledge(kid: int | None, user: dict, method: str, path: str) -> dict:
+def _check_knowledge(kid: str | None, user: dict, method: str, path: str) -> dict:
     from app.knowledge.service import is_remote
 
     # Lesende Aufrufe brauchen Lese-, aendernde Schreibrechte auf dieses Knowledge.

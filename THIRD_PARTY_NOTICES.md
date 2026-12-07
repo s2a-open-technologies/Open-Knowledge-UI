@@ -6,7 +6,7 @@ Frontend-Seite `frontend/package-lock.json`. Lizenzen binden ihre eigenen Texte;
 fuer Volltexte. Eigenes Lizenzgut: [LICENSE](./LICENSE) (AGPL-3.0-or-later). Schriften:
 Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1.1.txt).
 
-## Python-Abhängigkeiten (188 Pakete, uv.lock)
+## Python-Abhängigkeiten (201 Pakete, uv.lock)
 
 | Paket | Version | Lizenz | Projekt |
 |---|---|---|---|
@@ -24,11 +24,13 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | certifi | 2026.10.23 | MPL-2.0 |  |
 | cffi | 2.1.1 | n/a |  |
 | chardet | 7.7.0 | n/a | https://github.com/chardet/chardet |
-| charset-normalizer | 3.5.2 | MIT |  |
+| charset-normalizer | 3.5.3 | MIT |  |
 | click | 8.5.0 | n/a |  |
 | cloudpickle | 3.1.2 | BSD-3-Clause |  |
 | colorlog | 6.12.0 | MIT License |  |
+| courlan | 1.5.0 | Apache-2.0 | https://github.com/adbar/courlan |
 | cryptography | 50.0.2 | n/a | https://github.com/pyca/cryptography |
+| dateparser | 1.5.1 | BSD-3-Clause | https://github.com/scrapinghub/dateparser |
 | defusedxml | 0.7.1 | PSFL |  |
 | dill | 0.4.1 | BSD-3-Clause |  |
 | distro | 1.9.0 | Apache License, Version 2.0 |  |
@@ -38,6 +40,7 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | docling-ibm-models | 4.0.4 | n/a | https://github.com/docling-project/docling-ibm-models |
 | docling-parse | 7.23.0 | n/a | https://github.com/docling-project/docling-parse |
 | docling-slim | 2.142.1 | n/a | https://github.com/docling-project/docling |
+| duckdb | 2.0.1 | MIT | https://duckdb.org |
 | Faker | 40.43.0 | MIT License |  |
 | fastembed | 0.9.0 | Apache-2.0 | https://github.com/qdrant/fastembed |
 | filelock | 4.2.4 | n/a | https://github.com/tox-dev/py-filelock |
@@ -45,6 +48,7 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | Flask | 3.1.3 | n/a |  |
 | flask-sock | 0.7.0 | n/a |  |
 | flatbuffers | 25.12.19 | Apache 2.0 |  |
+| formulaic | 1.2.2 | MIT | https://github.com/matthewwardrop/formulaic |
 | frozenlist | 1.8.0 | Apache-2.0 |  |
 | fsspec | 2026.9.0 | n/a | https://github.com/fsspec/filesystem_spec |
 | grpcio | 1.84.1 | n/a | https://grpc.io |
@@ -53,6 +57,7 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | h2 | 4.4.1 | n/a | https://github.com/python-hyper/h2/ |
 | hf-xet | 1.7.0 | n/a | https://github.com/huggingface/xet-core.git |
 | hpack | 4.2.0 | n/a | https://github.com/python-hyper/hpack/ |
+| htmldate | 1.11.0 | Apache-2.0 | https://github.com/adbar/htmldate |
 | httpcore | 1.0.9 | n/a | https://www.encode.io/httpcore/ |
 | httpcore2 | 2.16.0 | n/a | https://github.com/pydantic/httpx2 |
 | httpx | 0.28.1 | BSD-3-Clause | https://github.com/encode/httpx |
@@ -61,6 +66,7 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | hyperframe | 6.1.0 | The MIT License (MIT)  Copyright (c) 2014 Cory Benfield  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:  The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.  | https://github.com/python-hyper/hyperframe/ |
 | idna | 3.20 | n/a |  |
 | ImageHash | 4.3.2 | 2-clause BSD License |  |
+| interface-meta | 1.3.0 | MIT |  |
 | itsdangerous | 2.2.0 | n/a |  |
 | Jinja2 | 3.1.6 | n/a |  |
 | jiter | 0.18.0 | n/a |  |
@@ -116,7 +122,9 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | ormsgpack | 1.13.0 | n/a | https://github.com/ormsgpack/ormsgpack |
 | packaging | 26.3 | n/a |  |
 | pandas | 3.1.0 | n/a | https://pandas.pydata.org |
+| patsy | 1.0.3 | BSD-2-Clause |  |
 | pillow | 13.0.0 | n/a | https://python-pillow.org |
+| plotly | 7.2.0 | MIT | https://plotly.com/python/ |
 | pluggy | 1.7.0 | MIT | https://github.com/pytest-dev/pluggy |
 | polyfactory | 3.5.0 | MIT | https://github.com/litestar-org/polyfactory |
 | portalocker | 4.4.1 | n/a | https://github.com/wolph/portalocker/ |
@@ -142,6 +150,7 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | python-dotenv | 1.2.4 | BSD-3-Clause |  |
 | python-oxmsg | 0.0.2 | MIT | https://github.com/scanny/python-oxmsg |
 | python-pptx | 1.0.2 | MIT | https://github.com/scanny/python-pptx |
+| pytz | 2026.6 | MIT | https://pythonhosted.org/pytz |
 | PyWavelets | 1.10.0 | n/a | https://github.com/PyWavelets/pywt |
 | PyYAML | 6.0.3 | MIT |  |
 | qdrant-client | 1.20.0 | Apache-2.0 | https://github.com/qdrant/qdrant-client |
@@ -169,6 +178,7 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | soupsieve | 3.0.4 | n/a | https://github.com/facelessuser/soupsieve |
 | SQLAlchemy | 2.1.6 | n/a | https://www.sqlalchemy.org |
 | sqlglot | 30.24.0 | n/a | https://github.com/tobymao/sqlglot |
+| statsmodels | 0.15.0 | BSD-3-Clause | https://github.com/statsmodels/statsmodels |
 | sympy | 1.14.0 | BSD |  |
 | tabulate | 0.10.0 | n/a | https://github.com/astanin/python-tabulate |
 | tenacity | 9.2.1 | n/a | https://github.com/jd/tenacity |
@@ -178,6 +188,7 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | torch | 2.14.1+cpu | n/a | https://github.com/pytorch/pytorch |
 | torchvision | 0.29.1+cpu | BSD |  |
 | tqdm | 4.70.1 | MPL-2.0 AND MIT | https://github.com/tqdm/tqdm |
+| trafilatura | 2.4.0 | Apache-2.0 | https://github.com/adbar/trafilatura |
 | transformers | 5.20.2 | Apache 2.0 License |  |
 | tree-sitter | 0.26.0 | n/a | https://tree-sitter.github.io/tree-sitter/ |
 | tree-sitter-c | 0.24.2 | MIT | https://github.com/tree-sitter/tree-sitter-c |
@@ -188,18 +199,20 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | typer | 0.26.8 | n/a | https://github.com/fastapi/typer |
 | typing-inspection | 0.4.4 | n/a | https://github.com/pydantic/typing-inspection |
 | tzdata | 2026.5 | Apache-2.0 |  |
+| tzlocal | 5.4.5 | MIT | https://github.com/regebro/tzlocal |
 | urllib3 | 2.8.0 | n/a |  |
 | waitress | 3.0.2 | ZPL 2.1 |  |
 | websocket-client | 1.9.2 | Apache-2.0 |  |
 | websockets | 16.1.1 | n/a | https://github.com/python-websockets/websockets |
 | Werkzeug | 3.1.9 | n/a |  |
+| wrapt | 2.5.2 | BSD-2-Clause | https://github.com/GrahamDumpleton/wrapt |
 | wsproto | 1.3.2 | n/a | https://github.com/python-hyper/wsproto/ |
 | xlsxwriter | 3.3.0 | n/a | https://github.com/jmcnamara/XlsxWriter |
 | xxhash | 4.0.2 | BSD-2-Clause |  |
 | yarl | 1.25.1 | Apache-2.0 |  |
 | zstandard | 0.25.0 | n/a | https://github.com/indygreg/python-zstandard |
 
-## Frontend-Abhängigkeiten (292 Pakete, frontend/package-lock.json)
+## Frontend-Abhängigkeiten (293 Pakete, frontend/package-lock.json)
 
 | Paket | Version | Lizenz |
 |---|---|---|---|
@@ -424,6 +437,7 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | parse5 | 8.0.1 | MIT |
 | picocolors | 1.1.1 | ISC |
 | picomatch | 4.0.7 | MIT |
+| plotly.js-cartesian-dist-min | 4.3.1 | MIT |
 | postcss | 8.5.31 | MIT |
 | pretty-format | 27.5.1 | MIT |
 | property-information | 7.2.0 | MIT |
@@ -495,3 +509,14 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | xml-name-validator | 5.0.0 | Apache-2.0 |
 | xmlchars | 2.2.0 | MIT |
 | zwitch | 2.0.4 | MIT |
+
+## Zusätzliche Komponenten im Tool-Worker-Image
+
+Das Image `tool_worker/Dockerfile` (Basis `python:3.14-slim-bookworm`, Debian) enthält neben den Python-Paketen oben diese Debian-Pakete (Quelle und Lizenztexte: Debian-Archiv, im Image unter `/usr/share/doc/<paket>/copyright`). Sie dienen nur der Seitenvorschau von Word/ODT und dem PDF-Download von Ablagen (`POST /v1/office/to-pdf`) und werden von der App nicht verlinkt, sondern als eigener Prozess im Worker aufgerufen.
+
+| Paket | Lizenz | Zweck |
+|---|---|---|
+| libreoffice-writer (mit Abhängigkeiten) | MPL-2.0 (u. a. LGPL-3.0+) | Umwandlung Word/ODT in PDF |
+| fonts-liberation | SIL Open Font License 1.1 | metrikgleiche Schriften zu Arial/Times/Courier |
+| fonts-crosextra-carlito, fonts-crosextra-caladea | SIL Open Font License 1.1 | metrikgleiche Schriften zu Calibri/Cambria |
+| fonts-dejavu-core | Bitstream Vera / Public Domain | Ersatzschrift |

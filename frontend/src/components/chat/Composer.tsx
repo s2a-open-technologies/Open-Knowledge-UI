@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, FileText, Globe, ShieldCheck, Loader2, Mic, Paperclip, Square, TriangleAlert, X } from "lucide-react";
+import { ArrowUp, FileText, Globe, ShieldCheck, Loader2, Mic, Paperclip, Square, Telescope, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { KnowledgePicker } from "@/components/chat/KnowledgePicker";
@@ -19,11 +19,11 @@ interface ComposerProps {
   onAttach: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
   knowledge: Knowledge[];
-  selectedKnowledge: number[] | null;
-  onSelectKnowledge: (ids: number[] | null) => void;
+  selectedKnowledge: string[] | null;
+  onSelectKnowledge: (ids: string[] | null) => void;
   // Das gewählte Modell bringt eigenes Knowledge mit: Auswahl hier wirkungslos.
   knowledgeLocked: boolean;
-  baseKnowledge?: { id: number; name: string }[];
+  baseKnowledge?: { id: string; name: string }[];
   models: ModelEntry[];
   selectedModel: string;
   onSelectModel: (ref: string) => void;
@@ -34,6 +34,13 @@ interface ComposerProps {
   micEnabled?: boolean;
   /** Websuche für das gewählte Modell aktiv: grüner Globus. */
   webSearch?: boolean;
+  // Datenbank-Knowledge (SQL/extern) im Chat: Websuche ist aus
+  webSearchBlocked?: boolean;
+  /** DeepResearch-Modus (Websuche, Seiten abrufen, eigenes Knowledge anlegen) */
+  research?: boolean;
+  onToggleResearch?: () => void;
+  /** Voraussetzungen erfüllt (Websuche am Modell, Recht, Abruf-Worker erreichbar) */
+  researchAvailable?: boolean;
   /** PII-Filter aktiv: kleines grünes "PII". */
   piiActive?: boolean;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -121,6 +128,11 @@ export function Composer({
   onToggleMic,
   micEnabled = true,
   webSearch = false,
+  webSearchBlocked = false,
+  research = false,
+  onToggleResearch,
+  researchAvailable = false,
+  
   piiActive = false,
   textareaRef,
   placeholder = "Frag etwas zu deinem Wissen…",
@@ -289,10 +301,43 @@ export function Composer({
           />
         ) : null}
 
+        {webSearch && onToggleResearch ? (
+          <button
+            type="button"
+            onClick={onToggleResearch}
+            disabled={!researchAvailable || webSearchBlocked}
+            aria-pressed={research}
+            className={cn(
+              "flex h-7 items-center gap-1 rounded-full border px-2 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+              research
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border text-muted-foreground hover:bg-hover",
+            )}
+            title={
+              webSearchBlocked
+                ? "DeepResearch geht nicht mit Datenbank-Knowledge (SQL oder extern) im Chat"
+                : !researchAvailable
+                  ? "DeepResearch ist nicht verfügbar: Der Abruf-Worker ist nicht erreichbar oder dir fehlt das Recht, Knowledge anzulegen"
+                  : "DeepResearch: Das Modell recherchiert im Internet und legt aus den gefundenen Seiten ein eigenes Knowledge an (privat, du kannst es danach freigeben)"
+            }
+          >
+            <Telescope className="size-3.5" />
+            DeepResearch
+          </button>
+        ) : null}
+
         <div className="ml-auto flex items-center gap-1">
           {webSearch || piiActive ? (
             <span className="flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
-              {webSearch ? (
+              {webSearch && webSearchBlocked ? (
+                <span
+                  className="flex size-6 items-center justify-center text-muted-foreground"
+                  title="Websuche aus: Mit Datenbank-Knowledge (SQL oder externe Vektordatenbank) im Chat wird nicht im Internet gesucht"
+                  aria-label="Websuche aus"
+                >
+                  <Globe className="size-4 opacity-50" />
+                </span>
+              ) : webSearch ? (
                 <span
                   className="flex size-6 items-center justify-center"
                   title="Websuche aktiv: Das Modell darf im Internet recherchieren"

@@ -46,10 +46,14 @@ flowchart TB
 | 8 | Externe Quelle | Frage-Embedding, Filter (Benutzer/Gruppen) | Fremder Qdrant | `app/knowledge/external.py` |
 | 9 | Diktat | Audio | STT-Dienst | `app/chat/stt_stream.py` |
 | 10 | SQL-Datenbank als Knowledge | SELECT-Abfragen des Modells, Ergebnistabellen (begrenzt), Schema; mit PII-Filter maskiert, sonst unverändert | Fremde Datenbank über den SQL-Worker (`tool-worker-sql`); Ergebnis an das LLM | `app/knowledge/sql/`, `tool_worker/sqlengine.py` |
+| 11 | Dokument-Vorschau (Seitenbilder) | Bild jeder Seite eines eingelesenen PDF/Word/ODT/Bilds, **verschlüsselt** (AES-256-GCM, Schlüssel des Knowledge) in `document_pages`; das Original wird nicht aufbewahrt | Datenbank; Auslieferung nur über die API mit Leserecht; Word/ODT geht zur Umwandlung (nicht gespeichert) an den Tool-Worker | `app/ingest/page_images.py`, `app/api/documents.py`, `tool_worker/office.py` |
+| 12 | Datenauswertung und Diagramme | Modell-Code, Tabellen aus dem Datenordner (nur lesend), Ergebnis und Diagrammdaten (Plotly-JSON, höchstens 4 MB) | Tool-Worker `tool-worker` (ohne Netz); Diagrammdaten gehen an den Browser des Nutzers und stehen im Verlauf (Block `<figures>`, mit den Chat-Inhalten verschlüsselt); das Modell bekommt nur Text ohne Diagrammwerte | `app/agent/tools/custom_tools.py`, `tool_worker/`, `app/chat/service.py` |
+| 13 | Ablage als PDF | Inhalt einer Ablage (Markdown, als Word) | Tool-Worker (LibreOffice, ohne Netz), danach Download; nichts wird gespeichert | `app/api/summaries.py` |
+| 14 | DeepResearch (Seitenabruf) | Adressen aus der Websuche (und vom Nutzer genannte); der Abruf selbst übermittelt nur die Anfrage an die Zielseite (IP des Abruf-Workers, User-Agent `OpenKnowledgeUI-Research`), keine Nutzerdaten. Abgelegt werden Haupttext als Markdown und Herkunft je Seite (`web_url`, `web_title`, `web_domain`, `web_author`, `web_published`, `web_fetched_at`, `web_content_hash`, `web_search_query`, `research_session`, `fetched_by`) | Fremde Webserver (nur lesend); Ablage in einem **neuen Knowledge des Nutzers** (privat, `user_documents.source_meta`, Qdrant-Payload); der Auszug an das LLM wird bei aktivem PII-Filter maskiert | `tool_worker/fetch.py`, `app/agent/tools/research.py` |
 
 ## Verschlüsselung
 
-- **At rest:** keine Verschlüsselung auf Anwendungsebene. Datenbank, Dateien und Qdrant liegen im Klartext. Plattenverschlüsselung (LUKS, Volume-Verschlüsselung) liegt beim Betreiber.
+- **At rest:** auf Anwendungsebene verschlüsselt sind Zugangsdaten (Fernet, `app/core/crypto.py`), Chat-Titel, Verlaufs-Zusammenfassung und Nachrichten samt Diagrammen (je Nutzer, `app/core/content_crypto.py`) und die Seitenbilder der Dokument-Vorschau (je Knowledge, `app/core/keys.py`; AES-256-GCM, Schlüssel mit dem Master-Schlüssel `ENCRYPTION_KEY` verpackt, Löschen des Knowledge-Schlüssels macht die Bilder unlesbar). Dateien im Datenordner (z. B. CSV/Excel für die Auswertung) und Qdrant liegen im Klartext. Plattenverschlüsselung (LUKS, Volume-Verschlüsselung) liegt beim Betreiber.
 - **In transit:** App selbst spricht HTTP; TLS über den Reverse Proxy des Betreibers (`SECURITY.md`). Ausgehende URLs (LLM, Qdrant, Suche, STT, LDAP) sind frei wählbar, `http://` ist erlaubt. LDAP prüft Zertifikate (`app/auth/ldap.py`), Adressen im Link-Local-Bereich sind gesperrt (`app/llm/registry.py:_reject_link_local`).
 - **Fehlerverhalten:** Es gibt keinen Schlüssel, der fehlen könnte; Zugangsdaten stehen im Klartext in der DB.
 
@@ -60,6 +64,7 @@ flowchart TB
 | Chats und Nachrichten | unbegrenzt | Nutzer (`delete_session_route`) oder Admin beim Löschen des Benutzers (`app/auth/user_admin.py:delete_user`) | nein |
 | Chat-Anhänge | mit dem Chat | `app/chat/attachments.py:cleanup_session_attachments` | beim Löschen des Chats |
 | Eigene Dokumente | unbegrenzt | Nutzer (`app/api/documents.py:delete_document`: Uploader oder mit Schreibrecht), Chat-Anhänge unter *Meine Uploads* | nein |
+| Seitenbilder der Vorschau | mit dem Dokument bzw. Knowledge | wie „Eigene Dokumente“ (`delete_pages`, Löschen des Knowledge) und Chat-Anhänge unter *Meine Uploads* | beim Löschen |
 | Zusammenfassung des Verlaufs | mit dem Chat | gelöscht mit der Session | beim Löschen |
 | Konten | unbegrenzt | Admin | nein |
 | Backups | betreiberabhängig | Betreiber | - |

@@ -25,11 +25,11 @@ from pydantic import BaseModel
 
 class IngestionStatus(BaseModel):
     is_ingesting: bool
-    knowledge_id: int | None = None
+    knowledge_id: str | None = None
 
 
 class KnowledgeBody(BaseModel):
-    knowledge_id: int | str | None = None
+    knowledge_id: str | None = None
 
 
 class DocumentRow(BaseModel):
@@ -41,6 +41,18 @@ class DocumentRow(BaseModel):
     source: Any = None
     has_data_file: bool
     has_markdown: bool
+
+
+class PageInfo(BaseModel):
+    page_no: int
+    width: int
+    height: int
+
+
+class PagesView(BaseModel):
+    filename: str
+    count: int
+    pages: list[PageInfo]
 
 
 class MarkdownView(BaseModel):

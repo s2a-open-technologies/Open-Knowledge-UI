@@ -1,5 +1,6 @@
 """HTTP-Schnittstelle des Tool-Workers (siehe docs/tool-worker-api.md)."""
 
+import base64
 import hmac
 import logging
 import os
@@ -12,18 +13,33 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StrictStr
 
-from tool_worker import __version__, sandbox
+from tool_worker import __version__, fetch, office, sandbox
 from tool_worker.frames import SUFFIXES
 
 log = logging.getLogger("tool_worker")
 MAX_CODE_CHARS = 20_000
 MAX_FILE_CHARS = 512
 MAX_BODY_BYTES = 1024 * 1024
+MAX_OFFICE_BYTES = 64 * 1024 * 1024  # Word/ODT als Base64 (gilt nur fuer /v1/office/)
+
+
+MAX_EXTRA_FILES = 4
 
 
 class PandasRequest(BaseModel):
     file: StrictStr
     code: StrictStr
+    extra_files: list[StrictStr] | None = None  # weitere Tabellen: dfs / duckdb_sql (t2, t3, ...)
+    limits: Any = None
+
+
+class OfficeRequest(BaseModel):
+    suffix: StrictStr
+    data: StrictStr  # Base64
+
+
+class FetchRequest(BaseModel):
+    url: StrictStr
     limits: Any = None
 
 
@@ -56,9 +72,11 @@ class _Guard:
             k.decode("latin-1").lower(): v.decode("latin-1")
             for k, v in scope["headers"]
         }
-        # pandas-Rolle: nur /v1/pandas; sql-Rolle: nur /v1/sql/*
-        if (self.role == "pandas") == path.startswith("/v1/sql/"):
+        # pandas-Rolle: /v1/pandas und /v1/office/*; sql-Rolle: nur /v1/sql/*; fetch-Rolle: nur /v1/fetch
+        wanted = "sql" if path.startswith("/v1/sql/") else "fetch" if path == "/v1/fetch" else "pandas"
+        if self.role != wanted:
             return await _error("Nicht gefunden", 404)(scope, receive, send)
+        limit = MAX_OFFICE_BYTES if path.startswith("/v1/office/") else MAX_BODY_BYTES
         sent = headers.get("authorization", "")
         given = sent[7:].encode() if sent.startswith("Bearer ") else b""
         if not hmac.compare_digest(given, self.expected):
@@ -67,7 +85,7 @@ class _Guard:
             declared = int(headers.get("content-length") or 0)
         except ValueError:
             declared = 0
-        if declared > MAX_BODY_BYTES:
+        if declared > limit:
             return await _error("Anfrage zu groß", 413)(scope, receive, send)
 
         received = 0
@@ -77,7 +95,7 @@ class _Guard:
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > MAX_BODY_BYTES:
+                if received > limit:
                     raise ValueError("Anfrage zu groß")
             return message
 
@@ -97,9 +115,13 @@ def create_app(
     max_rows: int = 1000,
     max_sql_timeout_s: float = 60,
     max_distinct: int = 100_000,
+    office_timeout_s: float = 120,
+    fetcher_factory: Callable[..., "fetch.Fetcher"] = fetch.Fetcher,
+    max_fetch_timeout_s: float = 30,
+    max_fetch_bytes: int = 5 * 1024 * 1024,
 ) -> FastAPI:
-    if role not in ("pandas", "sql"):
-        raise ValueError("TOOL_WORKER_ROLE muss pandas oder sql sein")
+    if role not in ("pandas", "sql", "fetch"):
+        raise ValueError("TOOL_WORKER_ROLE muss pandas, sql oder fetch sein")
     if not token:
         raise ValueError("TOOL_WORKER_TOKEN ist nicht gesetzt")
     app = FastAPI(
@@ -156,9 +178,21 @@ def create_app(
         if len(data.code) > MAX_CODE_CHARS:
             return _error("Code zu lang", 413)
         cap = capper(data.limits)
+        extras = data.extra_files or []
+        if len(extras) > MAX_EXTRA_FILES:
+            return _error("Ungültige Anfrage", 400)
         target = resolve(data.file)
-        if target is None:
+        extra_targets = [resolve(name) for name in extras]
+        if target is None or any(t is None for t in extra_targets):
             return _error("Datei nicht verfügbar", 404)
+        more = (
+            {
+                "extra_paths": tuple(str(t) for t in extra_targets),
+                "names": (data.file, *extras),
+            }
+            if extras
+            else {}
+        )
         try:
             out = runner(
                 str(target),
@@ -166,11 +200,49 @@ def create_app(
                 timeout_s=cap("timeout_s", 30, max_timeout_s),
                 memory_mb=int(cap("memory_mb", 1024, max_memory_mb)),
                 max_output_chars=int(cap("max_output_chars", 20_000, max_output_chars)),
+                **more,
             )
         except Exception:
             log.exception("pandas-Lauf fehlgeschlagen")
             return _error("Interner Fehler", 500)
         return out
+
+    @app.post("/v1/fetch")
+    def fetch_page(data: FetchRequest):
+        cap = capper(data.limits)
+        fetcher = fetcher_factory(
+            timeout_s=cap("timeout_s", 15, max_fetch_timeout_s),
+            max_bytes=int(cap("max_bytes", max_fetch_bytes, max_fetch_bytes)),
+        )
+        try:
+            page = fetch.fetch_page(
+                data.url,
+                fetcher=fetcher,
+                max_chars=int(cap("max_chars", 200_000, 500_000)),
+            )
+        except fetch.FetchError as e:
+            return {"ok": False, "error": str(e)}
+        except Exception:
+            log.exception("Seitenabruf fehlgeschlagen")
+            return _error("Interner Fehler", 500)
+        finally:
+            fetcher.close()
+        return {"ok": True, **page}
+
+    @app.post("/v1/office/to-pdf")
+    def office_to_pdf(data: OfficeRequest):
+        try:
+            raw = base64.b64decode(data.data, validate=True)
+        except ValueError:
+            return _error("Ungültige Anfrage", 400)
+        try:
+            pdf = office.to_pdf(raw, data.suffix.lower(), timeout_s=office_timeout_s)
+        except office.OfficeError as e:
+            return {"ok": False, "error": str(e)}
+        except Exception:
+            log.exception("Office-Umwandlung fehlgeschlagen")
+            return _error("Interner Fehler", 500)
+        return {"ok": True, "pdf": base64.b64encode(pdf).decode("ascii")}
 
     def sql_caps(data: SqlRequest):
         cap = capper(data.limits)

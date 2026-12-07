@@ -29,6 +29,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -309,7 +310,8 @@ class ResourceGrant(Base):
 
     id = Column(Integer, primary_key=True)
     resource_type = Column(String(20), nullable=False, index=True)
-    resource_id = Column(Integer, nullable=False, index=True)
+    # Knowledge: UUID (knowledge.uuid), Modell: model_configs.id als Text
+    resource_id = Column(String(36), nullable=False, index=True)
     principal_type = Column(String(10), nullable=False)  # user | group
     principal_id = Column(Integer, nullable=False)
     access = Column(String(10), nullable=False, default="read")  # read | write
@@ -369,9 +371,34 @@ class UserDocument(Base):
     parser_version = Column(Integer, nullable=True)
     # Wer die Datei hochgeladen hat (NULL = Altbestand/Skript)
     uploaded_by = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    # Herkunft bei Webseiten (DeepResearch) als JSON: url, title, fetched_at, content_hash ...; sie geht
+    # in jeden Chunk und bleibt beim Neu-Indexieren erhalten (NULL = normaler Upload)
+    source_meta = Column(Text, nullable=True)
 
     def __repr__(self):
         return f"<UserDocument(id={self.id}, filename='{self.filename}')>"
+
+
+class DocumentPage(Base):
+    """Seitenbild eines eingelesenen Dokuments (Vorschau).
+
+    ``data`` ist mit dem Schluessel des Knowledge verschluesselt (``keys.seal``, siehe
+    ``app/ingest/page_images.py``); das Original wird nach dem Einlesen verworfen.
+    """
+
+    __tablename__ = "document_pages"
+    __table_args__ = (UniqueConstraint("document_id", "page_no", name="uq_document_pages"),)
+
+    id = Column(Integer, primary_key=True)
+    knowledge_id = Column(
+        Integer, ForeignKey("knowledge.id"), nullable=False, index=True
+    )
+    document_id = Column(String(100), nullable=False, index=True)  # file_group_id
+    page_no = Column(Integer, nullable=False)
+    mime = Column(String(40), nullable=False)
+    width = Column(Integer, nullable=False)
+    height = Column(Integer, nullable=False)
+    data = Column(LargeBinary, nullable=False)
 
 
 class Setting(Base):

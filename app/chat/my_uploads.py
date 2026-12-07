@@ -118,6 +118,9 @@ def delete_knowledge_document(user_doc, knowledge: dict, client) -> None:
         md.unlink(missing_ok=True)
     # Aus dem Dokument extrahierte Tabellen (CSV + Verweis-Chunk) gehoeren mit weg.
     delete_tables(knowledge_paths(knowledge), collection, user_doc.document_id)
+    from app.ingest.page_images import delete_pages
+
+    delete_pages(user_doc.document_id)
 
     with get_db_service().session_scope(commit=False) as db:
         db.query(UserDocument).filter_by(id=user_doc.id).delete()

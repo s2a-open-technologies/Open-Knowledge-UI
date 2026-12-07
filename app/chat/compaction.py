@@ -207,12 +207,13 @@ def effective_params(model_params: dict | None) -> dict:
 
 _THINK = re.compile(r"<think>.*?</think>\s*", re.DOTALL)
 _SOURCES = re.compile(r"\n*<sources>.*?</sources>\s*$", re.DOTALL)
+_FIGURES = re.compile(r"\n*<figures>.*?</figures>\s*$", re.DOTALL)
 _TOOLS = re.compile(r"\n*<tools>.*?</tools>\s*$", re.DOTALL)
 
 
 def clean_history_text(content: str) -> str:
     """Anzeigebestandteile (Quellen-, Werkzeug- und Denkblock) gehoeren nicht in den Verlauf fuers Modell."""
-    return _THINK.sub("", _TOOLS.sub("", _SOURCES.sub("", content or ""))).strip()
+    return _THINK.sub("", _TOOLS.sub("", _SOURCES.sub("", _FIGURES.sub("", content or "")))).strip()
 
 
 def prompt_for_langchain(template: str) -> str:

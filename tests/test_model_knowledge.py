@@ -30,13 +30,23 @@ def test_model_knowledge_is_the_base_and_the_users_own_knowledge_is_added(
     foreign = knowledge.create_knowledge("Fremd")
     alice = add_user(db, "alice", "editor")
     access.add_grant("knowledge", own["id"], "user", alice["id"], "read")
-    ref = setup_model(conn, [base["id"]])  # Alice hat keine Freigabe auf "Modell"
+    access.add_grant("knowledge", base["id"], "user", alice["id"], "read")
+    ref = setup_model(conn, [base["id"]])
 
     chat(client_for(app, alice), model=ref, knowledge_ids=[own["id"], foreign["id"]])
     assert names(chat_env[-1]) == {
         base["collection_name"],
         own["collection_name"],
     }  # "Fremd" bleibt draussen
+
+
+def test_model_knowledge_without_a_grant_is_not_searched(app, db, conn, chat_env):
+    base = knowledge.create_knowledge("Modell")
+    alice = add_user(db, "alice", "editor")
+    ref = setup_model(conn, [base["id"]])  # keine Freigabe auf "Modell"
+
+    chat(client_for(app, alice), model=ref)
+    assert names(chat_env[-1]) == set()
 
 
 def test_without_a_selection_only_the_model_knowledge_is_searched(
@@ -46,6 +56,7 @@ def test_without_a_selection_only_the_model_knowledge_is_searched(
     own = knowledge.create_knowledge("Eigenes")
     alice = add_user(db, "alice", "editor")
     access.add_grant("knowledge", own["id"], "user", alice["id"], "read")
+    access.add_grant("knowledge", base["id"], "user", alice["id"], "read")
     ref = setup_model(conn, [base["id"]])
 
     chat(client_for(app, alice), model=ref)  # None = nichts gewaehlt
@@ -57,6 +68,7 @@ def test_the_admin_can_make_a_model_exclusive(app, db, conn, chat_env):
     own = knowledge.create_knowledge("Eigenes")
     alice = add_user(db, "alice", "editor")
     access.add_grant("knowledge", own["id"], "user", alice["id"], "read")
+    access.add_grant("knowledge", base["id"], "user", alice["id"], "read")
     ref = setup_model(conn, [base["id"]], allow_extra_knowledge=False)
 
     chat(client_for(app, alice), model=ref, knowledge_ids=[own["id"]])
@@ -68,6 +80,7 @@ def test_selecting_the_model_knowledge_again_does_not_duplicate_it(
 ):
     base = knowledge.create_knowledge("Modell")
     alice = add_user(db, "alice", "editor")
+    access.add_grant("knowledge", base["id"], "user", alice["id"], "read")
     ref = setup_model(conn, [base["id"]])
     chat(client_for(app, alice), model=ref, knowledge_ids=[base["id"]])
     assert list(chat_env[-1].collections) == [base["collection_name"]]
@@ -92,6 +105,16 @@ def test_model_list_tells_users_the_base_knowledge_and_whether_the_choice_is_loc
     base = knowledge.create_knowledge("Verträge")
     ref = setup_model(conn, [base["id"]])
     alice = add_user(db, "alice", "user")
+    # ohne Freigabe bleibt das Modell-Knowledge in der Auswahl unsichtbar
+    body = client_for(app, alice).get("/api/models?visible=1").text
+    assert "Verträge" not in body
+    m = next(
+        x
+        for x in client_for(app, alice).get("/api/models?visible=1").json()["models"]
+        if x["ref"] == ref
+    )
+    assert m["knowledge_base"] == []
+    access.add_grant("knowledge", base["id"], "user", alice["id"], "read")
     m = next(
         x
         for x in client_for(app, alice).get("/api/models?visible=1").json()["models"]
@@ -116,6 +139,7 @@ def test_admins_also_get_the_base_knowledge_so_the_chat_cannot_deselect_it(
 
     monkeypatch.setattr(registry, "fetch_remote_models", lambda c, force=False: ["m"])
     base = knowledge.create_knowledge("Standard")
+    access.add_grant("knowledge", base["id"], "user", 1, "read")
     ref = setup_model(conn, [base["id"]])
     m = next(
         x
@@ -131,7 +155,7 @@ def test_admins_also_get_the_base_knowledge_so_the_chat_cannot_deselect_it(
 
 
 def test_the_switch_defaults_to_on_and_clones_inherit_it(db, conn):
-    ref = setup_model(conn, [1], allow_extra_knowledge=False)
+    ref = setup_model(conn, ["knowledge-uuid"], allow_extra_knowledge=False)
     cfg = next(c for c in store.list_model_configs() if c["ref"] == ref)
     assert cfg["allow_extra_knowledge"] is False
     plain = store.save_model_config(

@@ -1,13 +1,19 @@
-import type { SourceInfo, ToolCall, ToolResult } from "@/components/chat/Message";
+import type { SourceInfo, ToolResult } from "@/components/chat/Message";
+import type { FigureSpec } from "@/components/chat/PlotlyFigure";
 import type { ChatStreamEvent } from "@/lib/chatSocket";
 import type { ChatAttachment } from "@/lib/types";
+
+export type TimelineItem =
+  | { kind: "reasoning"; text: string }
+  | { kind: "tool"; name: string; status: "running" | "done" };
 
 export interface LiveMessage {
   role: "user" | "assistant";
   content: string;
-  reasoning?: string;
-  tools?: ToolCall[];
+  // Chronologische Denk-/Tool-Reihenfolge der Live-Antwort (Historie wird aus ``content`` geparst).
+  timeline?: TimelineItem[];
   toolResults?: ToolResult[];
+  figures?: FigureSpec[];
   sources?: SourceInfo[];
   streaming?: boolean;
   // Dateinamen der mit dieser Nachricht angehängten Dateien (nur live bekannt).
@@ -21,24 +27,41 @@ export interface LiveMessage {
 /** Wendet ein Stream-Ereignis auf die Assistenten-Nachricht an, ohne sie zu mutieren. */
 export function applyStreamEvent(last: LiveMessage, event: ChatStreamEvent): LiveMessage {
   const m = { ...last };
+  const timeline = m.timeline ? [...m.timeline] : [];
   if (event.reasoning) {
-    m.reasoning = (m.reasoning || "") + event.reasoning;
-    m.tools = m.tools ?? [];
+    const previous = timeline[timeline.length - 1];
+    if (event.reasoning_new || !previous || previous.kind !== "reasoning") {
+      timeline.push({ kind: "reasoning", text: event.reasoning });
+    } else {
+      timeline[timeline.length - 1] = {
+        ...previous,
+        text: previous.text + event.reasoning,
+      };
+    }
   }
   if (event.token) m.content += event.token;
   if (event.sources) m.content += event.sources;
   if (event.tool_start) {
-    m.tools = [...(m.tools ?? []), { name: event.tool_start, status: "running" }];
+    timeline.push({ kind: "tool", name: event.tool_start, status: "running" });
   }
   if (event.tool_end) {
-    const tools = [...(m.tools ?? [])];
-    const idx = tools.findIndex((t) => t.name === event.tool_end && t.status === "running");
-    if (idx >= 0) tools[idx] = { ...tools[idx], status: "done" };
-    m.tools = tools;
+    for (let i = timeline.length - 1; i >= 0; i -= 1) {
+      const item = timeline[i];
+      if (
+        item.kind === "tool" &&
+        item.name === event.tool_end &&
+        item.status === "running"
+      ) {
+        timeline[i] = { ...item, status: "done" };
+        break;
+      }
+    }
   }
+  if (timeline.length > 0 || m.timeline) m.timeline = timeline;
   if (event.tool_result) {
     m.toolResults = [...(m.toolResults ?? []), event.tool_result];
   }
+  if (event.tool_figure) m.figures = [...(m.figures ?? []), event.tool_figure];
   if (event.source_list) {
     const seen = new Set((m.sources ?? []).map((x) => `${x.filename}|${x.section}`));
     m.sources = [

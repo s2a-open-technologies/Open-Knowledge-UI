@@ -13,10 +13,15 @@ export interface ChatStreamEvent {
   stream_id?: string;
   token?: string;
   reasoning?: string;
+  // Beginn eines neuen Denkblocks (nach Tool-Aufruf/neuem Modellaufruf)
+  reasoning_new?: boolean;
   reasoning_done?: boolean;
   tool_start?: string;
   tool_end?: string;
   tool_result?: { name: string; output: string; input?: string };
+  tool_figure?: import("@/components/chat/PlotlyFigure").FigureSpec;
+  // DeepResearch hat ein neues Knowledge angelegt (gehört dem Nutzer)
+  knowledge_created?: { id: string; name: string };
   sources?: string;
   source_list?: import("@/components/chat/Message").SourceInfo[];
   warning?: string;
@@ -29,11 +34,13 @@ export interface ChatStreamEvent {
 export interface ChatRequest {
   message: string;
   session_id: string | null;
-  knowledge_ids: number[] | null;
+  knowledge_ids: string[] | null;
   attachment_ids: string[];
   model?: string;
   /** Letztes Frage-Antwort-Paar der Session ersetzen */
   regenerate?: boolean;
+  /** DeepResearch: Websuche, Seiten abrufen und daraus ein eigenes Knowledge anlegen */
+  research?: boolean;
 }
 
 /** Wie eine Antwort endete: fertig, mit Fehler oder abgebrochen (Stopp oder Verbindung weg). */

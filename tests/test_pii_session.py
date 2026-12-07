@@ -43,7 +43,8 @@ from tests.test_sanitizer import FakeAgent
 from tests.web import chat_ws, make_app
 
 NAMES = ["Max Mustermann", "Anna Schmidt", "Karl Otto"]
-EMAIL = re.compile(r"[\w.]+@[\w.]+\.\w+")
+# Alle Wiederholungen nach oben begrenzt (ReDoS-sicher)
+EMAIL = re.compile(r"\w[\w.]{0,63}@\w[\w-]{0,62}(?:\.[\w-]{1,63}){1,5}")
 
 
 class EntityGuardLike(BaseHTTPRequestHandler):

@@ -43,6 +43,39 @@ class QuickAgent:
         yield token("Fertig")
 
 
+class ReasoningChunk:
+    def __init__(self, text):
+        self.content = ""
+        self.additional_kwargs = {"reasoning_content": text}
+
+
+class ReasoningAgent:
+    """Zwei Denkphasen mit einem Tool dazwischen; die Bloecke muessen getrennt bleiben."""
+
+    async def astream_events(self, *a, **k):
+        yield {"event": "on_chat_model_start", "data": {}}
+        yield {
+            "event": "on_chat_model_stream",
+            "data": {"chunk": ReasoningChunk("Erster Block")},
+        }
+        yield {
+            "event": "on_tool_start",
+            "name": "document_search_tool",
+            "data": {"input": {"query": "x"}},
+        }
+        yield {
+            "event": "on_tool_end",
+            "name": "document_search_tool",
+            "data": {"output": "Treffer"},
+        }
+        yield {"event": "on_chat_model_start", "data": {}}
+        yield {
+            "event": "on_chat_model_stream",
+            "data": {"chunk": ReasoningChunk("Zweiter Block")},
+        }
+        yield token("Antwort")
+
+
 @pytest.fixture
 def app(db):
     return make_app()
@@ -80,6 +113,39 @@ def wait_until(check, timeout=3.0):
             return True
         time.sleep(0.02)
     return check()
+
+
+def test_reasoning_blocks_stay_separate_across_models_and_are_saved_separately(
+    app, db, monkeypatch
+):
+    from app.chat import service
+
+    alice = add_user(db, "alice", "user")
+    conn = store.create_connection("C", "http://x/v1", "k")
+    monkeypatch.setattr(service, "get_agent", lambda resolved, tools: ReasoningAgent())
+    monkeypatch.setattr(service, "resources_ready", lambda: True)
+    runtime.state.agent_tools = []
+    ref = store.make_base_ref(conn["id"], "m")
+
+    events = chat_ws(client_for(app, alice), message="Frage", model=ref)
+
+    reasoning_new = [i for i, event in enumerate(events) if event.get("reasoning_new")]
+    assert len(reasoning_new) == 1, events
+    tool_end = next(i for i, event in enumerate(events) if event.get("tool_end"))
+    assert tool_end < reasoning_new[0]
+    assert "".join(event.get("reasoning", "") for event in events) == (
+        "Erster BlockZweiter Block"
+    )
+
+    session_id = events[-1]["session_id"]
+    saved = db.get_messages(session_id)[-1].content
+    expected = (
+        "<think>Erster Block</think>\n"
+        "<think>Zweiter Block</think>\n"
+        "Antwort"
+    )
+    assert saved.startswith(expected)
+    assert saved.count("<think>") == 2
 
 
 def test_a_new_chat_stops_at_once_saves_nothing_and_leaves_no_empty_session(app, db, model):

@@ -103,7 +103,7 @@ export function ModelConfigDialog({
   const [vision, setVision] = useState(false);
   const [params, setParams] = useState<Record<string, string>>({});
   const [thinking, setThinking] = useState(DEFAULT_THINKING);
-  const [knowledgeIds, setKnowledgeIds] = useState<number[]>([]);
+  const [knowledgeIds, setKnowledgeIds] = useState<string[]>([]);
   const [allowExtra, setAllowExtra] = useState(true);
   const [busy, setBusy] = useState(false);
   // Verknüpfter Klon: je Bereich "eigener Wert" (sonst erbt er vom Original)
@@ -187,7 +187,7 @@ export function ModelConfigDialog({
     }
   };
 
-  const toggleKnowledge = (id: number, on: boolean) =>
+  const toggleKnowledge = (id: string, on: boolean) =>
     setKnowledgeIds((prev) =>
       on ? [...new Set([...prev, id])] : prev.filter((x) => x !== id),
     );

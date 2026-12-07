@@ -87,8 +87,8 @@ def profile_defaults(_user: CurrentUser):
 # =============================================================================
 
 
-@router.put("/knowledge/{knowledge_id:int}/retrieval-profile", response_model=ProfileAssigned)
-def knowledge_set_profile(knowledge_id: int, user: CurrentUser, body: ProfileAssign | None = None):
+@router.put("/knowledge/{knowledge_id}/retrieval-profile", response_model=ProfileAssigned)
+def knowledge_set_profile(knowledge_id: str, user: CurrentUser, body: ProfileAssign | None = None):
     """Wechselt das Profil eines Knowledge (``profile_id: null`` = Standard).
     Wirkt sofort; die gespeicherten Vektoren bleiben unveraendert."""
     if not can_access_knowledge(user, knowledge_id, "write"):

@@ -65,7 +65,7 @@ def _norm(value) -> str:
     return re.sub(r"\s+", " ", str(value)).strip().lower()
 
 
-def _is_numeric(value) -> bool:
+def is_numeric_cell(value) -> bool:
     return bool(re.fullmatch(r"[-+]?[\d.,\s]*\d[\d.,\s%€$]*", str(value).strip()))
 
 
@@ -73,7 +73,7 @@ def _kind(value) -> str:
     text = str(value).strip()
     if not text:
         return "leer"
-    return "zahl" if _is_numeric(text) else "text"
+    return "zahl" if is_numeric_cell(text) else "text"
 
 
 def _unnamed(frame) -> bool:

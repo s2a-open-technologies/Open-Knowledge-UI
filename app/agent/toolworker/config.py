@@ -91,7 +91,26 @@ VALUES_SETTINGS = [
         "Hinweis an das Modell, wenn ein Wertverzeichnis vorhanden ist",
     ),
 ]
-SETTINGS = PANDAS_SETTINGS + SQL_SETTINGS + VALUES_SETTINGS
+# Wert muss zu alembic/versions/0045_research_fetch.py passen (Test: test_migrations_seed_the_same_keys)
+FETCH_SETTINGS = [
+    (
+        "FETCH_WORKER_URL",
+        "http://tool-worker-fetch:8090",
+        "Adresse des Abruf-Workers (holt Webseiten fuer DeepResearch)",
+    ),
+    ("FETCH_TIMEOUT_S", "15", "Zeitlimit beim Abruf einer Webseite in Sekunden"),
+    (
+        "FETCH_MAX_PAGES",
+        "15",
+        "Hoechstens so viele Seiten uebernimmt DeepResearch in einer Recherche",
+    ),
+    (
+        "FETCH_MAX_CHARS",
+        "200000",
+        "Hoechstens so viele Zeichen je Webseite werden uebernommen",
+    ),
+]
+SETTINGS = PANDAS_SETTINGS + SQL_SETTINGS + VALUES_SETTINGS + FETCH_SETTINGS
 RANGES = {
     "timeout_s": (1, 300),
     "memory_mb": (128, 8192),
@@ -99,6 +118,9 @@ RANGES = {
     "sql_row_limit": (1, 1000),
     "sql_timeout_s": (1, 120),
     "sql_max_cell_chars": (50, 5000),
+    "fetch_timeout_s": (1, 60),
+    "fetch_max_pages": (1, 50),
+    "fetch_max_chars": (5000, 500_000),
 }
 KEYS = {
     "timeout_s": "PANDAS_TIMEOUT_S",
@@ -107,6 +129,9 @@ KEYS = {
     "sql_row_limit": "SQL_ROW_LIMIT",
     "sql_timeout_s": "SQL_TIMEOUT_S",
     "sql_max_cell_chars": "SQL_MAX_CELL_CHARS",
+    "fetch_timeout_s": "FETCH_TIMEOUT_S",
+    "fetch_max_pages": "FETCH_MAX_PAGES",
+    "fetch_max_chars": "FETCH_MAX_CHARS",
 }
 
 
@@ -167,6 +192,27 @@ def load_sql() -> SqlSettings:
         )
 
 
+@dataclass(frozen=True)
+class FetchSettings:
+    url: str
+    timeout_s: int
+    max_pages: int
+    max_chars: int
+
+
+def load_fetch() -> FetchSettings:
+    with get_db_service().session_scope(commit=False) as session:
+        s = SettingsService(session)
+        return FetchSettings(
+            url=(s.get("FETCH_WORKER_URL", "http://tool-worker-fetch:8090") or "")
+            .strip()
+            .rstrip("/"),
+            timeout_s=s.get_int("FETCH_TIMEOUT_S", 15),
+            max_pages=s.get_int("FETCH_MAX_PAGES", 15),
+            max_chars=s.get_int("FETCH_MAX_CHARS", 200_000),
+        )
+
+
 def values_settings() -> tuple[int, int]:
     """(hoechstens so viele verschiedene Werte je Spalte, hoechstens so viele Treffer der Wertsuche)."""
     with get_db_service().session_scope(commit=False) as session:
@@ -195,7 +241,12 @@ def sql_prompt() -> str:
 def view() -> dict:
     w = load()
     sql = load_sql()
+    fetch = load_fetch()
     return {
+        "fetch_url": fetch.url,
+        "fetch_timeout_s": fetch.timeout_s,
+        "fetch_max_pages": fetch.max_pages,
+        "fetch_max_chars": fetch.max_chars,
         "sql_url": sql.url,
         "sql_row_limit": sql.row_limit,
         "sql_timeout_s": sql.timeout_s,
@@ -220,6 +271,8 @@ def save(data: dict) -> None:
     values: dict[str, str] = {}
     if "url" in data:
         values["TOOL_WORKER_URL"] = _check_url(str(data["url"]))
+    if "fetch_url" in data:
+        values["FETCH_WORKER_URL"] = _check_url(str(data["fetch_url"]))
     if "sql_url" in data:
         values["SQL_WORKER_URL"] = _check_url(str(data["sql_url"]))
     for field, key in KEYS.items():

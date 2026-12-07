@@ -51,7 +51,7 @@ UPSERT_BATCH = 100
 def document_metadata(
     *,
     filename: str,
-    knowledge_id: int | None = None,
+    knowledge_id: str | None = None,
     uploaded_by: int | None = None,
     uploaded_at: datetime | None = None,
 ) -> dict:

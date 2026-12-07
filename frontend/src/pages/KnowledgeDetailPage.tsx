@@ -6,6 +6,7 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
+  Eye,
   FileCode,
   ListChecks,
   Loader2,
@@ -33,6 +34,7 @@ import { SqlSourceDialog } from "@/components/SqlSourceDialog";
 import { SqlValuesCard } from "@/components/SqlValuesCard";
 import { KnowledgeIndexCard } from "@/components/KnowledgeIndexCard";
 import type { ExternalSource, SqlSource } from "@/lib/types";
+import { DocumentPreviewDialog } from "@/components/DocumentPreviewDialog";
 import { MarkdownDialog } from "@/components/MarkdownDialog";
 import { ReindexProgress } from "@/components/ReindexProgress";
 import { useAuth } from "@/context/AuthContext";
@@ -68,6 +70,7 @@ export function KnowledgeDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
   const [markdownDoc, setMarkdownDoc] = useState<UserDocument | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<UserDocument | null>(null);
   const [viewData, setViewData] = useState<string | null>(null);
   const [sourceOpen, setSourceOpen] = useState(false);
   const [profiles, setProfiles] = useState<RetrievalProfile[]>([]);
@@ -95,7 +98,7 @@ export function KnowledgeDetailPage() {
   }, [id, kb, navigate]);
 
   const { status: reindex, refresh: refreshReindex } = useReindex(() => void load());
-  const reindexing = reindex.running && (reindex.current?.id === Number(id) || reindex.queue.includes(Number(id)));
+  const reindexing = reindex.running && (reindex.current?.id === id || reindex.queue.includes(id));
 
   const startReindex = async () => {
     try {
@@ -479,6 +482,14 @@ export function KnowledgeDetailPage() {
                         {formatDateTime(doc.uploaded_at)} · {doc.content_preview}
                       </p>
                     </div>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      title="Vorschau (Seitenbilder)"
+                      onClick={() => setPreviewDoc(doc)}
+                    >
+                      <Eye className="size-4" />
+                    </Button>
                     {doc.has_markdown ? (
                       <Button
                         variant="ghost"
@@ -582,6 +593,11 @@ export function KnowledgeDetailPage() {
         onOpenChange={(o) => !o && setViewData(null)}
       />
       <MarkdownDialog document={markdownDoc} onOpenChange={(o) => !o && setMarkdownDoc(null)} />
+      <DocumentPreviewDialog
+        groupId={previewDoc?.document_id ?? null}
+        title={previewDoc?.filename}
+        onOpenChange={(o) => !o && setPreviewDoc(null)}
+      />
       <AccessDialog
         open={accessOpen}
         onOpenChange={setAccessOpen}

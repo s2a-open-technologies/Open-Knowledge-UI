@@ -25,7 +25,8 @@ Datenordner des Knowledge ab. Dort sehen sie die pandas-Tools. Einen eigenen Ein
 Vektordatenbank haben sie nicht: sie gehoeren zum Dokument, dessen Chunks den Verweis tragen
 (``render_reference``). Im Markdown bleibt eine kleine Tabelle
 lesbar stehen, eine grosse wird durch einen Verweis mit Dateiname, Spalten und den ersten
-Zeilen ersetzt.
+Zeilen ersetzt. Ausgeschnitten werden nur Tabellen, die ueberwiegend Zahlen enthalten
+(``is_numeric_table``); Text-Tabellen bleiben unveraendert im Dokument.
 """
 
 import re
@@ -42,6 +43,8 @@ MIN_COLS = 2
 INLINE_MAX_ROWS = 10
 INLINE_MAX_CHARS = 700
 PREVIEW_ROWS = 3
+# Ab diesem Anteil numerischer Zellen (ohne erste Spalte) gilt eine Tabelle als Zahlentabelle.
+NUMERIC_MIN_SHARE = 0.5
 
 TableSink = Callable[["object", int], "dict | None"]
 
@@ -83,6 +86,25 @@ def column_hints_text(df, max_columns: int = 12) -> str:
     return ("Inhalt: " + "; ".join(parts) + "\n") if parts else ""
 
 
+def is_numeric_table(df) -> bool:
+    """True, wenn mindestens ``NUMERIC_MIN_SHARE`` der nicht leeren Zellen Zahlen sind.
+
+    Die erste Spalte zaehlt nicht (Zeilenbeschriftungen). Nur solche Tabellen lohnen die
+    Auswertung per pandas; Text-Tabellen bleiben im Dokumenttext lesbar.
+    """
+    from app.ingest.table_merge import is_numeric_cell
+
+    cells = [
+        str(v).strip()
+        for col in range(1, df.shape[1])
+        for v in df.iloc[:, col]
+        if str(v).strip() and str(v).strip().lower() not in ("nan", "none")
+    ]
+    if not cells:
+        return False
+    return sum(is_numeric_cell(c) for c in cells) / len(cells) >= NUMERIC_MIN_SHARE
+
+
 def table_pattern(file_group_id: str) -> str:
     return f"*--{short_id(file_group_id)}--tabelle-*.csv"
 
@@ -92,11 +114,13 @@ def make_sink(paths, stem: str, file_group_id: str) -> TableSink:
 
     ``sink(dataframe, nummer)`` gibt ``{"name", "rows", "columns"}`` zurueck (``name`` so,
     wie ihn die pandas-Tools erwarten, also mit Knowledge-Praefix) oder ``None``, wenn die
-    Tabelle zu klein ist.
+    Tabelle zu klein ist oder keine Zahlentabelle.
     """
 
     def sink(df, number: int) -> dict | None:
         if df.shape[0] < MIN_ROWS or df.shape[1] < MIN_COLS:
+            return None
+        if not is_numeric_table(df):
             return None
         df = df.copy()
         df.columns = [str(c) for c in df.columns]

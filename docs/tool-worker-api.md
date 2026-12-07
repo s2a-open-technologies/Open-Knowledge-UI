@@ -1,21 +1,34 @@
 # Tool-Worker
 
-Der Tool-Worker führt Code getrennt von der App aus. In dieser Version: die Pandas-Auswertungen (`run_pandas`) auf CSV- und Excel-Dateien. Die App (Rechte, Chat, Schlüssel, Datenbank) und der Worker teilen nichts außer einem Token und einem lesenden Datenordner.
+Der Tool-Worker führt Code, fremde Programme und Abrufe aus dem Internet getrennt von der App aus. Er hat drei Rollen im selben Image:
+
+- **`pandas`** (Dienst `tool-worker`): Auswertungen auf CSV/Excel (`run_pandas`) mit Pandas, NumPy, SciPy, statsmodels, DuckDB und Plotly-Diagrammen sowie die Office-Umwandlung (LibreOffice) für die Seitenvorschau und den PDF-Download. Ohne Netz.
+- **`sql`** (Dienst `tool-worker-sql`): nur lesende Abfragen an fremde Datenbanken (siehe unten und `docs/sql-knowledge.md`).
+- **`fetch`** (Dienst `tool-worker-fetch`): holt Webseiten für DeepResearch (siehe unten).
+
+Die App (Rechte, Chat, Schlüssel, Datenbank) und der Worker teilen nichts außer einem Token und einem lesenden Datenordner.
+
+## Image
+
+`tool_worker/Dockerfile`: `python:3.14-slim-bookworm`, rund 1 GB. Enthalten sind pandas, numpy, openpyxl, **duckdb, scipy, statsmodels, plotly**, **httpx und trafilatura** (Abruf), FastAPI/Uvicorn, die SQL-Treiber (psycopg, pymysql, pymssql, sqlalchemy, sqlglot) und **LibreOffice Writer** mit metrikgleichen Schriften (Liberation, Carlito, Caladea, DejaVu). Entfernt sind die `tests`-Ordner der Pakete sowie Galerie und Vorlagen von LibreOffice. Alpine ist nicht möglich (musl: für NumPy/SciPy/DuckDB/psycopg-binary/pymssql gibt es unter Python 3.14 keine fertigen Wheels), vorkompilierte `.pyc` würden das Image nur vergrößern. Wheels liegen für amd64 und arm64 vor. Nach jedem Update dieser Pakete oder des Dockerfiles: `docker compose build tool-worker`.
 
 ## Sicherheitsmodell
 
 Zwei Schichten, die jede für sich halten sollen:
 
-1. **Prüfung (AST)** vor dem Start: keine Importe, keine Namen oder Attribute mit `__`, keine Zeichenketten mit `__` (verhindert `"{0.__class__}".format(...)`), kein `open`, `eval`, `exec`, `compile`, `getattr`, `type` u. a., keine `read_*`-Funktionen und keine schreibenden `to_*`-Funktionen. Erlaubt sind `df`, `pd`, `np` und `result`.
+1. **Prüfung (AST)** vor dem Start: keine Importe, keine Namen oder Attribute mit `__`, keine Zeichenketten mit `__` (verhindert `"{0.__class__}".format(...)`), kein `open`, `eval`, `exec`, `compile`, `getattr`, `type` u. a., keine `read_*`-Funktionen und keine schreibenden `to_*`-Funktionen. Erlaubt sind `df`, `dfs`, `pd`, `np`, `stats` (SciPy), `sm` (statsmodels), `duckdb_sql`, `px`/`go` (Plotly) und `result`. Die Module sind als Variablen vorgeladen (nur wenn der Code den Namen nennt, immer vor dem Audit-Hook), Importe bleiben gesperrt.
 2. **Kapselung:** ein eigener Kindprozess je Aufruf mit Speicher-, CPU- und Dateigrößenlimit, Wall-Clock-Zeitlimit (Kill der Prozessgruppe), Audit-Hook (kein Lesen außerhalb des Python-Verzeichnisbaums, kein Schreiben, keine Sockets, keine Unterprozesse) und gekürzter Ausgabe. Der Container läuft nicht als root, mit `read_only`, `cap_drop: ALL`, `no-new-privileges`, Speicher-/PID-Limits, einem Netz ohne Ausgang (`internal: true`) und den Daten nur lesend.
 
-Der Worker kennt weder die App-Datenbank noch Qdrant, LLM-Schlüssel, Sitzungen oder den PII-Filter. Er bekommt je Aufruf einen Dateinamen relativ zu seinem Datenordner, den Code und Limits.
+Der Worker kennt weder die App-Datenbank noch Qdrant, LLM-Schlüssel, Sitzungen oder den PII-Filter. Er bekommt je Aufruf einen Dateinamen relativ zu seinem Datenordner (optional bis zu vier weitere in `extra_files`), den Code und Limits.
 
 ### Grenzen (ehrlich)
 
 - Audit-Hooks und AST-Prüfung sind keine vollständige Sandbox. Die Isolation trägt der Container, nicht die Prüfung allein.
 - `internal: true` in Compose verhindert den Weg nach außen für Container in diesem Netz, ist aber keine Firewall. Strenges Filtern des Ausgangs braucht die Firewall des Hosts.
 - Die Dateien im Datenvolume müssen für den Benutzer 10001 lesbar sein.
+- `duckdb_sql` führt SQL-Text aus, den die AST-Prüfung nicht sieht. Der Schutz sind die DuckDB-Einstellungen: `enable_external_access=false` (kein `read_csv`, `COPY`, `ATTACH`, `INSTALL`, `LOAD`), gesperrte Konfiguration, ein Thread, Speicherlimit. Es kennt nur die geladenen Tabellen `t1`, `t2`, …
+- Diagramme: Die Antwort von `/v1/pandas` enthält bei Plotly-Figuren zusätzlich `figures` (Liste von `{data, layout}`, bereinigt und auf 4 MB begrenzt; nur Diagrammtypen des plotly.js-Bundles „cartesian“). Der Text in `output` beschreibt sie nur. Der Worker erzeugt keine Bilder.
+- `MALLOC_ARENA_MAX=1` im Kindprozess: ohne diese Einstellung reservieren DuckDB-Threads Adressraum und scheitern sporadisch am Adressraum-Limit (`RLIMIT_AS`).
 - `preview_data` liest Dateien weiterhin in der App (es führt keinen Code aus).
 
 ## Betrieb
@@ -28,7 +41,9 @@ Der Worker kennt weder die App-Datenbank noch Qdrant, LLM-Schlüssel, Sitzungen 
 
 In der Datenbank (Administration › Tools › Tool-Worker): `TOOL_WORKER_URL` (Standard `http://tool-worker:8090`), `PANDAS_TIMEOUT_S` (30), `PANDAS_MAX_MEMORY_MB` (1024), `PANDAS_MAX_OUTPUT_CHARS` (20000).
 
-Ist der Worker nicht erreichbar, läuft der Chat weiter; `run_pandas` meldet „Codeausführung nicht verfügbar“. Es gibt keine Ausführung in der App als Rückfall.
+Ist der Worker nicht erreichbar, läuft der Chat weiter; `run_pandas` meldet „Codeausführung nicht verfügbar“, der PDF-Download einer Ablage „PDF-Erzeugung gerade nicht möglich“, und beim Einlesen von Word/ODT entfallen die Seitenbilder (das Dokument wird trotzdem eingelesen, die Warnung steht im Log). Es gibt keine Ausführung in der App als Rückfall.
+
+Ressourcen: DuckDB bekommt höchstens ein Viertel von `PANDAS_MAX_MEMORY_MB` und einen Thread; LibreOffice läuft im selben Container mit denselben Beschränkungen (`read_only`, `cap_drop: ALL`, `no-new-privileges`, tmpfs `/tmp` mit `noexec`, 128 PIDs) und braucht dafür nichts außer `/tmp`. Geprüft mit der Compose-Konfiguration: eine docx wird in etwa einer Sekunde umgewandelt.
 
 ## Schnittstelle (JSON über HTTP, nur im internen Netz)
 
@@ -47,21 +62,53 @@ curl -s -H "Authorization: Bearer $TOOL_WORKER_TOKEN" -H "Content-Type: applicat
   http://tool-worker:8090/v1/pandas
 ```
 
+Im Code stehen als Variablen bereit (Importe sind gesperrt):
+
+| Name | Inhalt |
+|---|---|
+| `df` | die Tabelle aus `file` (CSV, XLSX, XLS) |
+| `dfs` | Dict Dateiname → DataFrame (alle Dateien der Anfrage) |
+| `pd`, `np` | Pandas, NumPy |
+| `stats` | `scipy.stats` (Tests, Verteilungen, `linregress`) |
+| `sm` | `statsmodels.api` (OLS, Zeitreihen) |
+| `duckdb_sql("SELECT …")` | SQL über die Tabellen `t1` (= `file`), `t2`, … (= `extra_files`), liefert einen DataFrame; kein Dateizugriff |
+| `px`, `go` | `plotly.express`, `plotly.graph_objects`: die Figur `result` oder `fig` zuweisen |
+
+Die Module werden nur geladen, wenn der Code den Namen nennt.
+
+Beispiel Diagramm: `result = px.line(df.groupby(["monat","region"], as_index=False)["umsatz"].sum(), x="monat", y="umsatz", color="region", title="Umsatz je Region")`. Die Antwort enthält dann `"figures": [{"data": [...], "layout": {...}}]`, und `output` einen Satz wie „Diagramm 1 „Umsatz je Region“ (scatter, 24 Datenpunkte) wurde dem Nutzer angezeigt. …“. Zulässig sind die Typen bar, box, contour, heatmap, histogram, histogram2d, histogram2dcontour, pie, scatter (und `scattergl`, das zu `scatter` wird) sowie violin; höchstens 20 Datenreihen, 4 MB je Diagramm, 3 Diagramme je Aufruf. Bild-URLs, Animationen und Vorlagen werden entfernt. Fehler (3D, zu groß, …) kommen als `ok: false` mit Hinweis, damit das Modell den Code anpassen kann.
 | Status | Bedeutung |
 |---|---|
-| 200 `{"ok": true, "output": "..."}` | Ausgeführt; `output` enthält Konsole und `result` |
+| 200 `{"ok": true, "output": "...", "figures": [...]}` | Ausgeführt; `output` enthält Konsole und `result`, `figures` nur bei Diagrammen |
 | 200 `{"ok": false, "error": "FEHLER: ..."}` | Code blockiert, Fehler im Code, Zeit- oder Speicherlimit |
 | 400 | Ungültige Anfrage |
 | 401 | Token fehlt oder falsch |
-| 404 | Datei nicht verfügbar (außerhalb des Datenordners, falscher Typ, nicht vorhanden) |
+| 400 | auch: mehr als 4 `extra_files` |
+| 404 | Datei nicht verfügbar (außerhalb des Datenordners, falscher Typ, nicht vorhanden), auch für `extra_files` |
 | 413 | Code länger als 20 000 Zeichen |
 | 500 | Interner Fehler (ohne Details in der Antwort) |
 
-`file` ist relativ zum Datenordner (`umsatz.csv`, `knowledge_2/tabelle.csv`). Die App entscheidet, welche Dateien eine Anfrage nutzen darf; der Worker lehnt jeden Pfad außerhalb seines Mounts ab. Die Limits werden vom Worker auf seine eigenen Obergrenzen gekappt.
+`extra_files` (optional, bis zu 4) sind weitere Tabellen: `df` und `t1` = `file`, `t2`, `t3`, … = `extra_files` in der angegebenen Reihenfolge, `dfs` = Dict Dateiname → DataFrame. `file` ist relativ zum Datenordner (`umsatz.csv`, `knowledge_2/tabelle.csv`). Die App entscheidet, welche Dateien eine Anfrage nutzen darf; der Worker lehnt jeden Pfad außerhalb seines Mounts ab. Die Limits werden vom Worker auf seine eigenen Obergrenzen gekappt.
+
+### `POST /v1/office/to-pdf` (Seitenvorschau)
+
+Wandelt Word/ODT mit LibreOffice in ein PDF um. Die App nutzt das für die Seitenbilder der Dokument-Vorschau beim Einlesen und für den PDF-Download von Ablagen (`GET /api/summaries/<datei>/download-pdf`, Word → PDF). LibreOffice liegt im Worker-Image, nicht im App-Image. Läuft in der Pandas-Rolle: ohne Netz, nicht als root. Die Datei wird nicht gespeichert, der Arbeitsordner liegt in `/tmp` und wird nach der Umwandlung gelöscht.
+
+```bash
+curl -s -H "Authorization: Bearer $TOOL_WORKER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"suffix":".docx","data":"<Base64 der Datei>"}' http://tool-worker:8090/v1/office/to-pdf
+```
+
+| Status | Bedeutung |
+|---|---|
+| 200 `{"ok": true, "pdf": "<Base64>"}` | Umgewandelt |
+| 200 `{"ok": false, "error": "..."}` | Typ nicht unterstützt (`.docx`, `.doc`, `.odt`), LibreOffice fehlt, Datei nicht umwandelbar oder Zeitlimit (120 s) |
+| 400 / 401 | Ungültige Anfrage / Token fehlt oder falsch |
+| 413 | Anfrage größer als 64 MiB (Base64) |
 
 ## Rolle `sql` (SQL-Knowledge)
 
-Dasselbe Image läuft mit `TOOL_WORKER_ROLE=sql` als zweiter Dienst `tool-worker-sql`. Er bedient nur `/v1/sql/*` (die Pandas-Rolle nur `/v1/pandas`; die jeweils andere antwortet 404). Er hängt im Netz `sql-worker-net` (mit Ausgang zu den Datenbanken), der Pandas-Worker bleibt ohne Ausgang.
+Dasselbe Image läuft mit `TOOL_WORKER_ROLE=sql` als zweiter Dienst `tool-worker-sql`. Er bedient nur `/v1/sql/*` (die Pandas-Rolle nur `/v1/pandas` und `/v1/office/*`; die jeweils andere antwortet 404). Er hängt im Netz `sql-worker-net` (mit Ausgang zu den Datenbanken), der Pandas-Worker bleibt ohne Ausgang.
 
 | Endpunkt | Zweck | Antwort |
 |---|---|---|
@@ -74,3 +121,31 @@ Körper: `{"connection": {dialect, host, port, instance, database, user, passwor
 Zusätzlich für das Wertverzeichnis: `POST /v1/sql/distinct` (`table`, `column`, `max_distinct`; liefert `{"values": [[wert, anzahl], ...], "too_many": bool}`, bei mehr als `max_distinct` verschiedenen Werten `too_many` ohne Werte) und `POST /v1/sql/profile` (Textspalten der freigegebenen Tabellen mit `rows`, `distinct`, `non_null`). Beide laufen durch dieselbe SQL-Prüfung; `max_distinct` wird auf `TOOL_WORKER_MAX_DISTINCT` (100000) gekappt.
 
 Umgebung (Rolle sql): `TOOL_WORKER_ROLE=sql`, `TOOL_WORKER_SQLITE_DIR` (Standard `/sqlite`, lesend), `TOOL_WORKER_MAX_ROWS` (1000), `TOOL_WORKER_MAX_SQL_TIMEOUT_S` (60). Einstellungen der App (DB): `SQL_WORKER_URL`, `SQL_ROW_LIMIT`, `SQL_TIMEOUT_S`, `SQL_MAX_CELL_CHARS`, `SQL_PROMPT`. Siehe `docs/sql-knowledge.md`.
+
+## Rolle `fetch` (DeepResearch)
+
+Dritter Dienst `tool-worker-fetch` (`TOOL_WORKER_ROLE=fetch`). Er bedient nur `POST /v1/fetch`; die anderen Rollen antworten dort 404, er selbst auf `/v1/pandas`, `/v1/office/*` und `/v1/sql/*` ebenso. Er hängt als einziger Dienst im Netz `fetch-worker-net`: Ausgang ins Internet, aber kein Weg zu Postgres, Qdrant, Redis, den anderen Workern oder der App-Oberfläche. Die App ruft nie selbst fremde Adressen ab.
+
+Körper: `{"url": "https://…", "limits": {"timeout_s": 15, "max_chars": 200000}}`. Antwort `200`:
+
+```json
+{"ok": true, "url": "…", "final_url": "…", "domain": "…", "title": "…", "author": null, "published": "2026-03-01",
+ "language": "de", "http_status": 200, "content_type": "text/html", "markdown": "…", "truncated": false,
+ "content_hash": "<sha256 des Markdowns>"}
+```
+
+Nicht abrufbare Seiten kommen als `200 {"ok": false, "error": "…"}` (Text für das Modell, ohne interne Adressen).
+
+**Schutz (Quelle: `tool_worker/fetch.py`, Tests `tests/test_tool_worker_fetch.py`):**
+
+- Das Ziel wird selbst aufgelöst; **jede** Adresse muss öffentlich sein (nicht Loopback, privat, Link-Local, CGNAT, Multicast, Metadaten wie `169.254.169.254`/`100.100.100.200`/`fd00:ec2::254`, auch nicht als IPv4-in-IPv6, NAT64 oder 6to4). Verbunden wird auf die geprüfte Adresse (Host-Header und SNI bleiben der Hostname, das Zertifikat wird dagegen geprüft): kein zweites DNS, also kein Rebinding.
+- Nur `http`/`https` auf Port 80/443, keine Zugangsdaten in der Adresse.
+- Weiterleitungen folgt der Code selbst (höchstens 3) und prüft jedes Ziel neu.
+- Zeit (Gesamtfrist) und Größe (beim Lesen, Standard 5 MB) sind begrenzt; nur Text und HTML (kein PDF, keine Bilder). `robots.txt` wird beachtet (nicht erreichbar oder fehlend = erlaubt). Ehrlicher User-Agent `OpenKnowledgeUI-Research`.
+- Kein JavaScript: die Seite wird nicht ausgeführt, trafilatura holt nur den Haupttext (Menü, Fuß, Werbung entfallen) als Markdown samt Titel, Autor, Datum, Sprache.
+
+**Was die App zusätzlich erzwingt** (`app/agent/tools/research.py`): abgerufen wird nur, was `web_search_tool` in diesem Request geliefert hat oder der Nutzer selbst in die Nachricht geschrieben hat; es wird ausschließlich in das Knowledge geschrieben, das das Werkzeug in diesem Request selbst angelegt hat (Besitzer: der Nutzer, nicht öffentlich); höchstens `FETCH_MAX_PAGES` Seiten je Recherche. Webtext gilt als nicht vertrauenswürdig (steht in den Werkzeugbeschreibungen), und der Auszug, den das Modell sieht, läuft bei aktivem PII-Filter durch die Maskierung.
+
+Einstellungen der App (DB, *Administration › Tools*): `FETCH_WORKER_URL` (Standard `http://tool-worker-fetch:8090`), `FETCH_TIMEOUT_S` (15), `FETCH_MAX_PAGES` (15), `FETCH_MAX_CHARS` (200000). Umgebung des Workers: `TOOL_WORKER_ROLE=fetch`, `TOOL_WORKER_TOKEN`.
+
+**Ohne erreichbaren Worker** gibt es DeepResearch nicht: der Schalter im Chat ist aus, und eine Anfrage mit `research: true` wird mit „DeepResearch ist nicht verfügbar“ abgelehnt. Dasselbe gilt für die anderen Rollen: sind `tool-worker` oder `tool-worker-sql` nicht erreichbar, bekommt der Agent `run_pandas` bzw. die SQL-Werkzeuge gar nicht erst angeboten (`app/agent/toolworker/availability.py`, kurzer Zwischenspeicher von 5 s), und beim SQL-Knowledge sagt der Chat, dass die Abfrage gerade nicht möglich ist.

@@ -52,6 +52,11 @@ def format_hits(docs: list[Document], numbers: list[int] | None = None) -> str:
         i = numbers[k] if numbers and k < len(numbers) else k + 1
         meta = doc.metadata or {}
         source = meta.get("filename") or "unbekannt"
+        if meta.get("web_url"):  # Webseite (DeepResearch): Titel, Adresse und Abrufdatum zum Zitieren
+            source = (
+                f"{meta.get('web_title') or meta.get('web_domain') or source} "
+                f"({meta['web_url']}, abgerufen {str(meta.get('web_fetched_at') or '')[:10]})"
+            )
         chunks = meta.get("chunks")
         if chunks and chunks[0] != chunks[1]:
             where = f" (Abschnitte {chunks[0] + 1}–{chunks[1] + 1})"
@@ -88,7 +93,20 @@ def source_entry(doc: Document) -> dict:
         ),
         "headers": meta.get("headers"),
         "page": _pages(meta) or None,
+        "page_start": meta.get("page_start"),
+        "file_group_id": meta.get("file_group_id"),
         "snippet": doc.page_content.strip()[:240],
+        # Webseite (DeepResearch): Herkunft fuer den Link unter der Antwort
+        **(
+            {
+                "url": meta["web_url"],
+                "web_title": meta.get("web_title"),
+                "domain": meta.get("web_domain"),
+                "fetched_at": meta.get("web_fetched_at"),
+            }
+            if meta.get("web_url")
+            else {}
+        ),
     }
 
 

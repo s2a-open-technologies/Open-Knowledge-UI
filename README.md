@@ -17,7 +17,10 @@ Ein Open-Source-RAG für eigene Dokumente, gebaut auf **Qualität** und volle Ko
 - **Beliebige LLMs**: OpenAI-kompatible Verbindungen (LiteLLM, vLLM, Ollama, OpenAI) mit Modellliste, eigenem Prompt und Parametern pro Modell. Das Knowledge eines Modells ist die Basis jeder Suche; Nutzer können im Chat eigenes Knowledge dazuwählen (pro Modell abschaltbar).
 - **Externe Quellen**: Ein fremder Qdrant lässt sich als Knowledge anbinden (nur lesen, live abgefragt, mit dem Embedding-Modell der Quelle) und wie jedes Knowledge freigeben und an Modelle hängen.
 - **SQL-Datenbanken als Knowledge**: PostgreSQL, MySQL/MariaDB, SQL Server und SQLite werden live und nur lesend abgefragt (nichts wird kopiert). Ein Wertverzeichnis hilft dem Modell, Schreibweisen wie „Stühle“ zu `Stuhl` und `Bürostuhl` zu finden. Details unten.
-- **Datenauswertung in einem eigenen Container**: Pandas-Code auf CSV/Excel läuft im isolierten `tool-worker`, nicht in der App.
+- **Datenauswertung und Diagramme in einem eigenen Container**: Pandas-Code auf CSV/Excel läuft im isolierten `tool-worker`, nicht in der App. Mehrere Tabellen lassen sich per DuckDB-SQL verknüpfen, SciPy und statsmodels liefern Statistik und Prognosen, Plotly-Diagramme erscheinen interaktiv im Chat. Das Modell zeichnet bei Verläufen, Vergleichen und Prognosen von selbst; unter jeder Auswertung gibt es „Als Diagramm darstellen“.
+- **Dokument-Vorschau**: Beim Einlesen von PDF, Word, ODT und Bildern entsteht von jeder Seite ein Bild, **verschlüsselt in der Datenbank** (nicht als Datei). Das Original wird weiterhin nicht aufbewahrt. Die Vorschau gibt es in der Dokumentliste und über „Seite ansehen“ an jeder Quelle im Chat.
+- **Meine Ablagen**: Vom Modell abgelegte Markdown-Dateien als kompakte Liste: ansehen, bearbeiten, löschen und herunterladen als Markdown, Word oder PDF.
+- **DeepResearch** (optional, braucht Websuche und den Abruf-Worker): Im Chat schaltest du „DeepResearch“ ein; das Modell sucht im Internet, ruft die besten Seiten ab (nur Adressen aus der Suche) und legt daraus ein **eigenes Knowledge** an, privat und mit Herkunft (Adresse, Titel, Datum, Abrufzeitpunkt) an jeder Fundstelle. Danach kannst du darauf fragen und es freigeben.
 - **PII-Filter** (optional): Ist ein Sanitizer eingerichtet, geht der ganze Kontext maskiert an das Modell, fail-closed; die Antwort wird live zurückübersetzt.
 - Optional: Websuche über SearXNG, die du pro Modell zuschaltest (Standard aus). Mit PII-Filter werden Suchanfragen vorher maskiert; ohne Filter nur nach ausdrücklicher Freigabe.
 
@@ -34,7 +37,7 @@ echo "ENCRYPTION_KEY=$(python3 -c 'from cryptography.fernet import Fernet; print
 docker compose up -d --build
 ```
 
-Öffnet die App auf http://localhost:8083. Postgres, Qdrant, SearXNG, entityguard, Parakeet und die beiden Worker (`tool-worker` für Pandas, `tool-worker-sql` für SQL) starten als eigene Container. Das Standard-Setup nutzt eine NVIDIA-GPU; ohne GPU oder auf ARM siehe *Plattformen* unten.
+Öffnet die App auf http://localhost:8083. Postgres, Qdrant, SearXNG, entityguard, Parakeet und die drei Worker (`tool-worker` für Pandas und Office, `tool-worker-sql` für SQL, `tool-worker-fetch` für DeepResearch) starten als eigene Container. Das Standard-Setup nutzt eine NVIDIA-GPU; ohne GPU oder auf ARM siehe *Plattformen* unten.
 
 ### Datenbank (Postgres)
 
@@ -62,7 +65,7 @@ alembic upgrade head                            # Datenbank anlegen bzw. aktuali
 python run_linux.py                             # http://localhost:5000
 ```
 
-**macOS (Apple Silicon):** Nur die App läuft nativ, alles andere bleibt in Docker, denn Docker auf dem Mac hat keinen Zugriff auf die GPU. `python run_mac.py` startet per `docker-compose.mac.yml` Postgres, Qdrant, SearXNG, entityguard, Parakeet (CPU) und die beiden Worker auf localhost, migriert die Datenbank und startet die App auf http://127.0.0.1:5000. Embedding, Reranking und Docling rechnen dann über Metal (MPS), ONNX-Modelle über CoreML; mit `RAG_DEVICE=cpu` lässt sich das abschalten. Voraussetzungen: Docker Desktop, `uv sync`, Frontend-Build und `brew install tesseract tesseract-lang poppler`. Mit `--no-docker` startet nur die App. Der Mac-Pfad ist bisher nicht auf echter Hardware getestet.
+**macOS (Apple Silicon):** Nur die App läuft nativ, alles andere bleibt in Docker, denn Docker auf dem Mac hat keinen Zugriff auf die GPU. `python run_mac.py` startet per `docker-compose.mac.yml` Postgres, Qdrant, SearXNG, entityguard, Parakeet (CPU) und die drei Worker auf localhost, migriert die Datenbank und startet die App auf http://127.0.0.1:5000. Embedding, Reranking und Docling rechnen dann über Metal (MPS), ONNX-Modelle über CoreML; mit `RAG_DEVICE=cpu` lässt sich das abschalten. Voraussetzungen: Docker Desktop, `uv sync`, Frontend-Build und `brew install tesseract tesseract-lang poppler`. Mit `--no-docker` startet nur die App. Der Mac-Pfad ist bisher nicht auf echter Hardware getestet.
 
 Unter Windows genügt ein Doppelklick auf `start.bat` (bzw. `python run_windows.py`). Das lädt bei Bedarf `qdrant.exe` herunter und startet es lokal, ohne Administratorrechte. Mit `--no-qdrant` wird ein vorhandener Qdrant genutzt.
 
@@ -70,7 +73,7 @@ Unter Windows genügt ein Doppelklick auf `start.bat` (bzw. `python run_windows.
 
 **Bilder im Chat:** Fotos, Screenshots und Scans lassen sich anhängen oder einfügen. Das Bildmodell liest sie einmal zu Text (durchsuchbar, PII-gefiltert, Karte „Bilder im Chat“ unter *Einlesen & Modelle*); Modelle mit dem Schalter „Versteht Bilder“ sehen das Bild zusätzlich selbst. Der PII-Filter kann Bilder nicht schwärzen.
 
-**Ohne Docker** (Linux/Windows nativ) gibt es die Tool-Worker nicht: Pandas-Auswertungen und SQL-Knowledge melden dann „nicht verfügbar“, alles andere funktioniert. Wer sie braucht, startet die Worker per Docker (`docker compose up -d tool-worker tool-worker-sql`) und stellt die Adressen unter *Administration › Tools* ein.
+**Ohne Docker** (Linux/Windows nativ) gibt es die Tool-Worker nicht: Pandas-Auswertungen, Diagramme, DeepResearch, SQL-Knowledge, die Seitenvorschau von Word/ODT und der PDF-Download von Ablagen melden dann „nicht verfügbar“ bzw. fehlen, alles andere funktioniert (PDF-Vorschau und Bilder brauchen den Worker nicht). Wer sie braucht, startet die Worker per Docker (`docker compose up -d tool-worker tool-worker-sql`) und stellt die Adressen unter *Administration › Tools* ein.
 
 ### Anmeldung mit LDAP / OIDC (optional)
 
@@ -106,9 +109,18 @@ Admins binden PostgreSQL, MySQL/MariaDB, SQL Server oder SQLite an (*Knowledge �
 
 Embedding und Reranking über **Text Embeddings Inference** laufen auch auf ARM; Infinity gibt es nur für amd64. Wie TEI/Infinity als Connection eingetragen werden, steht im Changelog (0.2.0).
 
-### Tool-Worker (Pandas-Auswertungen)
+### Tool-Worker (Auswertungen, Diagramme, Office-Umwandlung)
 
-Auswertungen von CSV/Excel (`run_pandas`) laufen nicht in der App, sondern im eigenen Container `tool-worker` (nicht als root, nur lesender Datenzugriff, kein Ausgang nach außen). Das Token (`TOOL_WORKER_TOKEN`) steht in der `.env`, siehe Schnellstart. Ohne laufenden Worker funktioniert der Chat weiter, nur die Pandas-Auswertung meldet „Codeausführung nicht verfügbar“. Details: [`docs/tool-worker-api.md`](./docs/tool-worker-api.md).
+Alles, was Code oder fremde Programme ausführt, läuft nicht in der App, sondern im eigenen Container `tool-worker` (nicht als root, nur lesender Datenzugriff, kein Ausgang nach außen, `read_only`, `cap_drop: ALL`). Das Token (`TOOL_WORKER_TOKEN`) steht in der `.env`, siehe Schnellstart. Was der Worker kann:
+
+| Funktion | Wofür |
+|---|---|
+| `run_pandas` | Pandas-Auswertungen auf CSV/Excel, auch über mehrere Dateien (bis zu 5); im Code stehen `pd`, `np`, `stats` (SciPy), `sm` (statsmodels), `duckdb_sql(...)` (SQL über die geladenen Tabellen) und `px`/`go` (Plotly) bereit |
+| Diagramme | Der Worker liefert die Diagrammdaten (höchstens 4 MB, 3 je Aufruf), der Browser zeichnet sie; das Modell sieht nur einen Satz dazu, nie die Werte |
+| `/v1/office/to-pdf` | LibreOffice wandelt Word/ODT in PDF um: für die Seitenvorschau beim Einlesen und den PDF-Download der Ablagen |
+| `tool-worker-fetch` | holt Webseiten für DeepResearch: nur öffentliche Adressen, eigenes Netz ohne Zugriff auf Datenbanken, kein JavaScript |
+
+Das Image ist mit rund 1 GB deutlich größer als früher (LibreOffice, SciPy, statsmodels, DuckDB, Plotly). Nach dem Update daher einmal `docker compose build tool-worker` bzw. `docker compose up -d --build`; bei Mac `python run_mac.py`. Ohne laufenden Worker funktioniert der Chat weiter, aber was den Worker braucht, **gibt es dann nicht**: Auswertungen und Diagramme, SQL-Knowledge und DeepResearch werden dem Modell gar nicht erst angeboten (der DeepResearch-Schalter ist ausgegraut), und der PDF-Download meldet „PDF-Erzeugung gerade nicht möglich“. Limits (Zeit, Speicher, Ausgabe) stellst du unter *Administration › Tools* ein. Details und Sicherheitsmodell: [`docs/tool-worker-api.md`](./docs/tool-worker-api.md).
 
 ## Modelle und Hardware
 
@@ -154,7 +166,7 @@ Selbstauskunft mit Fundstellen und ehrlich benannten Lücken (keine Zertifizieru
 - [`docs/data-mapping.md`](./docs/data-mapping.md): Datenflüsse, Aufbewahrung, Betroffenenrechte (Start für VVT/DSFA)
 - [`docs/rahmenwerke.md`](./docs/rahmenwerke.md): Einordnung für SOC 2, NIS2, ISO 27001, CRA, DSGVO
 - [`docs/sanitizer-api.md`](./docs/sanitizer-api.md): Schnittstelle des PII-Filters (mit OpenAPI-Datei und Beispiel-Adapter)
-- [`docs/tool-worker-api.md`](./docs/tool-worker-api.md): Tool-Worker (isolierte Codeausführung), Sicherheitsmodell und Grenzen
+- [`docs/tool-worker-api.md`](./docs/tool-worker-api.md): Tool-Worker (isolierte Codeausführung, Analysewerkzeuge, Diagramme, Office-Umwandlung), Sicherheitsmodell, Grenzen und Image
 - [`docs/sql-knowledge.md`](./docs/sql-knowledge.md): SQL-Datenbanken als Knowledge (Einrichtung, Sicherheit, PII, Grenzen)
 - [`SECURITY.md`](./SECURITY.md), [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)
 
@@ -174,6 +186,10 @@ Selbstauskunft mit Fundstellen und ehrlich benannten Lücken (keine Zertifizieru
 | Qdrant nicht erreichbar | `docker compose ps` bzw. `QDRANT_HOST`/`QDRANT_PORT` prüfen. |
 | `docker compose` bricht mit „TOOL_WORKER_TOKEN“ ab | Token in der `.env` setzen (Schnellstart); `run_mac.py` macht das selbst. |
 | „Codeausführung nicht verfügbar“ / „SQL-Dienst nicht verfügbar“ | Läuft `tool-worker` bzw. `tool-worker-sql`? Status und Adresse stehen unter *Administration › Tools*; das Token muss in App und Worker gleich sein. |
+| „PDF-Erzeugung gerade nicht möglich“, Word/ODT ohne Vorschau | Der Pandas-Worker (`tool-worker`) muss laufen und ein Image mit LibreOffice haben: nach dem Update `docker compose build tool-worker`. Dokumente, die vor dem Update eingelesen wurden, haben keine Seitenbilder; erneut hochladen. |
+| DeepResearch ausgegraut | Das Modell braucht die Websuche (*Modelle › Werkzeuge*), du das Recht, eigenes Knowledge anzulegen, und der Abruf-Worker (`tool-worker-fetch`) muss laufen (Status unter *Administration › Tools*). Mit SQL- oder externem Knowledge im Chat ist DeepResearch aus. Nach einem Update `docker compose up -d --build`. |
+| Seite bei DeepResearch nicht übernommen | Der Abruf-Worker holt nur öffentliche Adressen aus der Suche, nur Text/HTML (kein PDF, kein JavaScript) bis 5 MB und beachtet `robots.txt`. Das Modell bekommt den Grund und nimmt andere Quellen. |
+| Diagramm fehlt oder „Diagramm … nicht darstellbar“ | Nur Balken, Linien/Punkte, Histogramm, Box, Violin, Torte, Heatmap und Konturen, höchstens 4 MB. Das Modell bekommt die Fehlermeldung und kann es mit weniger Daten erneut versuchen. |
 | Alembic scheitert an vorhandenen Tabellen | `alembic stamp head`, wenn die Datenbank schon aktuell ist. |
 | Modell lädt nicht | Status und Fehlertext stehen unter *Einlesen & Modelle*; ohne Internet können HuggingFace-Modelle nicht geladen werden. |
 | Reranking fehlt in der Suche | Der Reranker lädt beim Start im Hintergrund; schlägt das fehl, läuft die Suche ohne Neusortierung weiter. |

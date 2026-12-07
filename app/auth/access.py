@@ -24,7 +24,7 @@ Eine Ressource ist fuer einen Nutzer zugreifbar, wenn die Ressource oeffentlich 
 ``write`` schliesst ``read`` ein. Admins sehen Knowledge nicht automatisch: auch fuer sie gilt
 nur, was oeffentlich oder ihnen freigegeben ist (Modelle nutzen und konfigurieren duerfen sie weiter alle).
 
-Ressourcentypen: ``knowledge`` (Schluessel: knowledge.id) und ``model``
+Ressourcentypen: ``knowledge`` (Schluessel: knowledge.uuid) und ``model``
 (Schluessel: model_configs.id; ein Basismodell ohne Konfiguration ist oeffentlich).
 Die Rollenpruefung (``editor`` fuer Freigaben, ``admin`` fuer Fremdquellen) sitzt an den Endpunkten, nicht hier.
 Ausnahme Knowledge: Ein Editor darf alles bearbeiten, was einer seiner Gruppen freigegeben ist (auch mit
@@ -62,7 +62,7 @@ def _group_ids(db, user_id: int) -> set[int]:
     return rbac.effective_group_ids(db, user_id)
 
 
-def _granted(db, user: dict, rtype: str, rid: int, level: str) -> bool:
+def _granted(db, user: dict, rtype: str, rid: str | int, level: str) -> bool:
     groups = _group_ids(db, user["id"])
     wanted = ("write",) if level == "write" else LEVELS
     # Editoren duerfen alles bearbeiten, was einer ihrer Gruppen freigegeben ist (auch bei Lese-Freigabe)
@@ -71,7 +71,10 @@ def _granted(db, user: dict, rtype: str, rid: int, level: str) -> bool:
         if (level == "write" and rtype == "knowledge" and _can(user, "knowledge.group_write"))
         else wanted
     )
-    for g in db.query(ResourceGrant).filter_by(resource_type=rtype, resource_id=rid):
+    # resource_id ist Text: Knowledge speichert dort seine UUID, Modelle die numerische ID.
+    for g in db.query(ResourceGrant).filter_by(
+        resource_type=rtype, resource_id=str(rid)
+    ):
         if (
             g.principal_type == "user"
             and g.principal_id == user["id"]
@@ -92,24 +95,24 @@ def _granted(db, user: dict, rtype: str, rid: int, level: str) -> bool:
 # --------------------------------------------------------------------------
 
 
-def can_access_knowledge(user: dict, knowledge_id: int, level: str = "read") -> bool:
+def can_access_knowledge(user: dict, knowledge_id: str, level: str = "read") -> bool:
     with get_db_service().session_scope(commit=False) as db:
-        k = db.query(Knowledge).filter_by(id=knowledge_id).first()
+        k = db.query(Knowledge).filter_by(uuid=str(knowledge_id)).first()
         if k is None:
             return False
         if level == "read" and k.is_public:
             return True
-        return _granted(db, user, "knowledge", knowledge_id, level)
+        return _granted(db, user, "knowledge", k.uuid, level)
 
 
-def accessible_knowledge_ids(user: dict, level: str = "read") -> set[int]:
+def accessible_knowledge_ids(user: dict, level: str = "read") -> set[str]:
     with get_db_service().session_scope(commit=False) as db:
         ids = set()
         for k in db.query(Knowledge):
             if (level == "read" and k.is_public) or _granted(
-                db, user, "knowledge", k.id, level
+                db, user, "knowledge", k.uuid, level
             ):
-                ids.add(k.id)
+                ids.add(k.uuid)
         return ids
 
 
@@ -161,16 +164,22 @@ def _principal_name(db, ptype: str, pid: int) -> str | None:
     return g.name if g else None
 
 
-def get_access(rtype: str, rid: int) -> dict | None:
+def _resource(db, rtype: str, rid: str | int):
+    """Ressource laden: Knowledge ueber die oeffentliche UUID, Modell ueber die numerische ID."""
+    if rtype == "knowledge":
+        return db.query(Knowledge).filter_by(uuid=str(rid)).first()
+    return db.query(ModelConfig).filter_by(id=int(rid)).first()
+
+
+def get_access(rtype: str, rid: str | int) -> dict | None:
     """``{"is_public": bool, "grants": [...]}`` einer Ressource oder ``None``."""
     with get_db_service().session_scope(commit=False) as db:
-        model = Knowledge if rtype == "knowledge" else ModelConfig
-        res = db.query(model).filter_by(id=rid).first()
+        res = _resource(db, rtype, rid)
         if res is None:
             return None
         grants = []
         for g in db.query(ResourceGrant).filter_by(
-            resource_type=rtype, resource_id=rid
+            resource_type=rtype, resource_id=str(rid)
         ):
             name = _principal_name(db, g.principal_type, g.principal_id)
             if name is None:
@@ -186,7 +195,7 @@ def get_access(rtype: str, rid: int) -> dict | None:
         return {"is_public": bool(res.is_public), "grants": grants}
 
 
-def set_access(rtype: str, rid: int, is_public: bool, grants: list[dict]) -> bool:
+def set_access(rtype: str, rid: str | int, is_public: bool, grants: list[dict]) -> bool:
     """Ersetzt Oeffentlich-Flag und alle Grants einer Ressource.
 
     Raises:
@@ -196,8 +205,7 @@ def set_access(rtype: str, rid: int, is_public: bool, grants: list[dict]) -> boo
         raise ValueError(f"Unbekannter Ressourcentyp: {rtype}")
 
     with get_db_service().session_scope() as db:
-        model = Knowledge if rtype == "knowledge" else ModelConfig
-        res = db.query(model).filter_by(id=rid).first()
+        res = _resource(db, rtype, rid)
         if res is None:
             return False
 
@@ -217,12 +225,14 @@ def set_access(rtype: str, rid: int, is_public: bool, grants: list[dict]) -> boo
                 clean[(ptype, pid)] = access
 
         res.is_public = bool(is_public)
-        db.query(ResourceGrant).filter_by(resource_type=rtype, resource_id=rid).delete()
+        db.query(ResourceGrant).filter_by(
+            resource_type=rtype, resource_id=str(rid)
+        ).delete()
         for (ptype, pid), access in clean.items():
             db.add(
                 ResourceGrant(
                     resource_type=rtype,
-                    resource_id=rid,
+                    resource_id=str(rid),
                     principal_type=ptype,
                     principal_id=pid,
                     access=access,
@@ -241,14 +251,14 @@ def set_access(rtype: str, rid: int, is_public: bool, grants: list[dict]) -> boo
         return True
 
 
-def add_grant(rtype: str, rid: int, ptype: str, pid: int, access: str) -> None:
+def add_grant(rtype: str, rid: str | int, ptype: str, pid: int, access: str) -> None:
     """Fuegt einen Grant hinzu bzw. erhoeht die Stufe (idempotent)."""
     with get_db_service().session_scope() as db:
         g = (
             db.query(ResourceGrant)
             .filter_by(
                 resource_type=rtype,
-                resource_id=rid,
+                resource_id=str(rid),
                 principal_type=ptype,
                 principal_id=pid,
             )
@@ -258,7 +268,7 @@ def add_grant(rtype: str, rid: int, ptype: str, pid: int, access: str) -> None:
             db.add(
                 ResourceGrant(
                     resource_type=rtype,
-                    resource_id=rid,
+                    resource_id=str(rid),
                     principal_type=ptype,
                     principal_id=pid,
                     access=access,
@@ -269,9 +279,11 @@ def add_grant(rtype: str, rid: int, ptype: str, pid: int, access: str) -> None:
         db.commit()
 
 
-def delete_grants_for_resource(rtype: str, rid: int) -> None:
+def delete_grants_for_resource(rtype: str, rid: str | int) -> None:
     with get_db_service().session_scope() as db:
-        db.query(ResourceGrant).filter_by(resource_type=rtype, resource_id=rid).delete()
+        db.query(ResourceGrant).filter_by(
+            resource_type=rtype, resource_id=str(rid)
+        ).delete()
         db.commit()
 
 

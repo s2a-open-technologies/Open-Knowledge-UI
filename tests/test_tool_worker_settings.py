@@ -91,6 +91,7 @@ def test_migrations_seed_the_same_keys():
         ("0024_tool_worker", config.PANDAS_SETTINGS),
         ("0025_sql_knowledge", config.SQL_SETTINGS),
         ("0028_sql_values", config.VALUES_SETTINGS),
+        ("0045_research_fetch", config.FETCH_SETTINGS),
     ):
         spec = importlib.util.spec_from_file_location(
             rev, Path(f"alembic/versions/{rev}.py")
@@ -99,3 +100,15 @@ def test_migrations_seed_the_same_keys():
         spec.loader.exec_module(mod)
         assert [k for k, *_ in mod.SETTINGS] == [k for k, *_ in expected]
         assert {k: v for k, v, *_ in mod.SETTINGS} == {k: v for k, v, *_ in expected}
+
+
+def test_fetch_settings_defaults_save_and_validate(db):
+    f = config.load_fetch()
+    assert (f.url, f.timeout_s, f.max_pages, f.max_chars) == ("http://tool-worker-fetch:8090", 15, 15, 200_000)
+    config.save({"fetch_url": "http://fetch.lan:8090/", "fetch_max_pages": 30, "fetch_timeout_s": 20})
+    v = config.view()
+    assert v["fetch_url"] == "http://fetch.lan:8090" and v["fetch_max_pages"] == 30 and v["fetch_timeout_s"] == 20
+    for bad in ({"fetch_url": "ftp://x"}, {"fetch_max_pages": 0}, {"fetch_max_pages": 500},
+                {"fetch_timeout_s": 999}, {"fetch_max_chars": 10}):
+        with pytest.raises(config.ConfigError):
+            config.save(bad)

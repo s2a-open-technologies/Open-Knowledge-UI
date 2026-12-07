@@ -323,14 +323,14 @@ def delete_profile(profile_id: int) -> None:
         db.commit()
 
 
-def set_knowledge_profile(knowledge_id: int, profile_id: int | None) -> bool:
+def set_knowledge_profile(knowledge_id: str, profile_id: int | None) -> bool:
     """Weist einem Knowledge ein Profil zu (``None`` = Standard).
 
     Raises:
         ProfileError: wenn das Profil nicht existiert.
     """
     with get_db_service().session_scope() as db:
-        k = db.query(Knowledge).filter_by(id=knowledge_id).first()
+        k = db.query(Knowledge).filter_by(uuid=knowledge_id).first()
         if not k:
             return False
         if (

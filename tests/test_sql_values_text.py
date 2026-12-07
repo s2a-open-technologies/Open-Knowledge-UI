@@ -154,3 +154,11 @@ def test_limit_and_column_filter():
     assert len(v.rank("Stuhl", e, limit=1)) == 1
     assert [x["table"] for x, _ in v.rank("Stuhl", e, table="b")] == ["b"]
     assert [x["column"] for x, _ in v.rank("Stuhl", e, column="x")] == ["x"]
+
+
+def test_numbered_variants_are_not_mixed_up():
+    e = [v.entry("t", "c", f"Chronische Nierenkrankheit Stufe {n}", 1) for n in (3, 4, 5)]
+    assert [x["value"] for x, _ in v.rank("chronische nierenkrankheit stufe 3", e)] == [
+        "Chronische Nierenkrankheit Stufe 3"
+    ]
+    assert len(v.rank("Nierenkrankheit", e)) == 3  # ohne Ziffer: alle (Teilstring)
