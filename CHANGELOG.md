@@ -6,6 +6,14 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
+### Sonstiges
+
+- App-Image kleiner: Modelle beim ersten Gebrauch laden, kein doppelter Cache-Layer
+- Images: Signatur-Tag aus meta-Output, SBOM ueber output-file
+- Fix: Migration 0043 unter PostgreSQL (resource_grants unter endgueltigem Namen neu aufbauen)
+
 ## [0.3.0] - 2026-12-07
 
 ### Neu
@@ -333,7 +341,8 @@ Erste Version mit React-Oberfläche, Mehrbenutzerbetrieb und konfigurierbaren Mo
 - Messung mit `bge-m3` und `bge-reranker-v2-m3` auf einer RTX 3060 (gleiche 13 Fragen): Hybrid allein Treffer@1 12/13 (MiniLM: 10/13), mit Reranker 13/13.
 - Chat-Anhänge offener Chats sind nach einem Wechsel des Embedding-Modells nicht mehr durchsuchbar (kurzlebig, neu anhängen genügt).
 
-[Unreleased]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.2.8...v0.3.0
 [0.2.8]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.2.6...v0.2.7
