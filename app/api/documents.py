@@ -43,6 +43,7 @@ from app.api.schemas.documents import (
     KnowledgeBody,
     MarkdownView,
     MyUpload,
+    PagesView,
     UploadResult,
     VectorDetail,
     VectorList,
@@ -100,7 +101,7 @@ def _index_data_references_best_effort(knowledge: dict) -> None:
 @router.get("/documents", response_model=list[DocumentRow])
 def documents(knowledge: ScopedKnowledge):
     db = get_db_service()
-    user_docs = db.get_all_documents(knowledge_id=knowledge["id"])
+    user_docs = db.get_all_documents(knowledge_id=knowledge["row_id"])
 
     client = runtime.state.client
     result = []
@@ -238,6 +239,57 @@ def document_markdown(doc_id: int, user: CurrentUser, download: str | None = Non
     if download == "1":
         return _markdown_download(text, Path(filename).stem)
     return {"filename": filename, "markdown": text}
+
+
+def _readable_document(group_id: str, user) -> tuple[object, dict]:
+    """Dokument samt Knowledge, wenn der Nutzer es lesen darf; sonst 404 (IDs verraten nichts)."""
+    from app.core.models import UserDocument
+
+    with get_db_service().session_scope(commit=False) as db_session:
+        user_doc = db_session.query(UserDocument).filter_by(document_id=group_id).first()
+        if user_doc:
+            db_session.expunge(user_doc)
+    knowledge = get_knowledge(user_doc.knowledge_id) if user_doc else None
+    if not user_doc or not knowledge or not can_access_knowledge(user, knowledge["id"], "read"):
+        raise fail("Dokument nicht gefunden", 404)
+    return user_doc, knowledge
+
+
+@router.get("/documents/group/{group_id}/pages", response_model=PagesView)
+def document_pages(group_id: str, user: CurrentUser):
+    """Seiten der Vorschau (die Seitenbilder selbst: ``/documents/{id}/pages/{n}``)."""
+    from app.ingest import page_images
+
+    user_doc, knowledge = _readable_document(group_id, user)
+    pages = page_images.list_pages(user_doc.document_id)
+    if pages and user_doc.uploaded_by != user["id"]:
+        from app.auth import audit
+
+        audit.record(
+            audit.DOCUMENT_VIEW,
+            actor_user_id=user["id"],
+            object_type="document",
+            object_id=user_doc.id,
+            detail={"knowledge_id": knowledge["id"], "preview": True},
+        )
+    return {"filename": user_doc.filename, "count": len(pages), "pages": pages}
+
+
+@router.get("/documents/group/{group_id}/pages/{page_no:int}")
+def document_page(group_id: str, page_no: int, user: CurrentUser):
+    """Ein Seitenbild (entschluesselt, nur fuer berechtigte Nutzer, nie im Cache)."""
+    from app.core.crypto import SecretKeyError
+    from app.ingest import page_images
+
+    user_doc, knowledge = _readable_document(group_id, user)
+    try:
+        page = page_images.load_page(knowledge, user_doc.document_id, page_no)
+    except SecretKeyError:
+        page = None
+    if page is None:
+        raise fail("Seite nicht gefunden", 404)
+    data, mime = page
+    return Response(data, media_type=mime, headers={"Cache-Control": "private, no-store"})
 
 
 @router.post("/documents/upload", response_model=UploadResult)

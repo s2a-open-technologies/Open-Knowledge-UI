@@ -338,3 +338,91 @@ def test_profile_endpoint_lists_text_columns(sqlc_goods):
     assert j["ok"] and [(c["table"], c["column"]) for c in j["columns"]] == [
         ("items", "name")
     ]
+
+
+# --- Office-Umwandlung (Seitenvorschau von Word/ODT) ----------------------------------------
+def office_call(client, payload, token=TOKEN):
+    return client.post("/v1/office/to-pdf", json=payload, headers={"Authorization": f"Bearer {token}"})
+
+
+def test_office_endpoint_converts_through_libreoffice_and_returns_base64(client, monkeypatch):
+    import base64
+
+    from tool_worker import office
+
+    monkeypatch.setattr(office, "to_pdf", lambda raw, suffix, timeout_s=120: b"%PDF-" + raw + suffix.encode())
+    r = office_call(client, {"suffix": ".DOCX", "data": base64.b64encode(b"abc").decode()})
+    assert r.status_code == 200 and r.json()["ok"] is True
+    assert base64.b64decode(r.json()["pdf"]) == b"%PDF-abc.docx"
+
+
+def test_office_endpoint_reports_errors_and_validates_input(client, monkeypatch):
+    import base64
+
+    from tool_worker import office
+
+    def fail(raw, suffix, timeout_s=120):
+        raise office.OfficeError("Die Datei ließ sich nicht umwandeln")
+
+    monkeypatch.setattr(office, "to_pdf", fail)
+    ok = office_call(client, {"suffix": ".docx", "data": base64.b64encode(b"x").decode()})
+    assert ok.json() == {"ok": False, "error": "Die Datei ließ sich nicht umwandeln"}
+    assert office_call(client, {"suffix": ".docx", "data": "kein base64!"}).status_code == 400
+    assert office_call(client, {"suffix": ".docx"}).status_code == 400
+    assert office_call(client, {"suffix": ".docx", "data": "eA=="}, token="falsch").status_code == 401
+
+
+def test_office_rejects_unknown_suffixes_and_missing_libreoffice(monkeypatch):
+    import pytest as _pytest
+
+    from tool_worker import office
+
+    with _pytest.raises(office.OfficeError):
+        office.to_pdf(b"x", ".exe")
+    monkeypatch.setattr(office.shutil, "which", lambda name: None)
+    with _pytest.raises(office.OfficeError, match="nicht installiert"):
+        office.to_pdf(b"x", ".docx")
+
+
+def test_the_sql_role_has_no_office_route_and_the_pandas_role_has_no_sql_route(data):
+    import base64
+
+    pandas = TestClient(create_app(TOKEN, str(data)))
+    sql = TestClient(create_app(TOKEN, str(data), role="sql"))
+    payload = {"suffix": ".docx", "data": base64.b64encode(b"x").decode()}
+    assert office_call(sql, payload).status_code == 404
+    assert pandas.post("/v1/sql/test", json={"connection": {}}, headers={"Authorization": f"Bearer {TOKEN}"}).status_code == 404
+
+
+def test_office_bodies_may_be_large_but_other_routes_stay_small(client):
+    big = "A" * (2 * 1024 * 1024)
+    headers = {"Authorization": f"Bearer {TOKEN}"}
+    assert client.post("/v1/pandas", json={"file": "x.csv", "code": big}, headers=headers).status_code == 413
+    assert office_call(client, {"suffix": ".docx", "data": big}).status_code != 413
+
+
+# --- extra_files (mehrere Tabellen) -----------------------------------------------------------
+def test_extra_files_are_resolved_like_the_main_file_and_limited(client, data):
+    ok = client.post(
+        "/v1/pandas",
+        json={
+            "file": "umsatz.csv",
+            "extra_files": ["knowledge_2/x.csv"],
+            "code": "result = [df.shape, dfs['knowledge_2/x.csv'].shape]",
+        },
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
+    assert ok.status_code == 200 and ok.json()["ok"] is True and "(2, 2), (1, 1)" in ok.json()["output"]
+    for extra in (["../ausserhalb.csv"], ["/etc/passwd"], ["fehlt.csv"], ["notiz.txt"]):
+        r = client.post(
+            "/v1/pandas",
+            json={"file": "umsatz.csv", "extra_files": extra, "code": "result = 1"},
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        assert r.status_code == 404, extra
+    too_many = client.post(
+        "/v1/pandas",
+        json={"file": "umsatz.csv", "extra_files": ["umsatz.csv"] * 5, "code": "result = 1"},
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
+    assert too_many.status_code == 400

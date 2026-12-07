@@ -44,9 +44,16 @@ CONVERSATION_ONLY_HINT = (
 SQL_TOOLS = frozenset({"sql_schema", "sql_query", "sql_find_values"})
 
 
-def select_tools(tools: list, has_knowledge: bool, has_sql: bool = False) -> list:
-    """Ohne Wissen entfallen die Wissens-Werkzeuge, ohne SQL-Quelle die SQL-Werkzeuge; Websuche und Ablagen bleiben."""
+def select_tools(
+    tools: list, has_knowledge: bool, has_sql: bool = False, web_blocked: bool = False
+) -> list:
+    """Ohne Wissen entfallen die Wissens-Werkzeuge, ohne SQL-Quelle die SQL-Werkzeuge; Ablagen bleiben.
+
+    Die Websuche entfaellt, sobald eine Datenbank-Quelle (SQL oder externe Vektordatenbank) im Chat ist.
+    """
     drop = set()
+    if web_blocked:
+        drop.add("web_search_tool")
     if not has_knowledge:
         drop |= KNOWLEDGE_TOOLS
     if not has_sql:
@@ -75,6 +82,7 @@ class DocumentAgent:
 
         ## Regeln für Tool-Aufrufe
         - **Dokumentenfrage** (PDF/DOCX): `document_search_tool` → Antwort. **Datenanalyse** (Excel/CSV): `list_files` → `preview_data` → `run_pandas` → Antwort. Gruppiere verwandte Suchen in EINEM Aufruf ("Umsatz 2023, Umsatz 2024") und rufe bei klaren Fragen nicht erst `list_files` oder `preview_data` auf.
+        - **Diagramme**: Wertet `run_pandas` Zeitreihen, Verläufe, Vergleiche mehrerer Gruppen, Verteilungen oder Prognosen/Trends aus, **erzeuge im selben `run_pandas`-Aufruf ein Diagramm** und weise die Plotly-Figur `result` zu (`px`/`go`, vorher aggregieren, Achsen beschriften). Typ selbst wählen (Zeit → Linie, Kategorien → Balken, Anteile → Torte, Verteilung → Histogramm/Box, Prognose → Linie mit Prognosebereich) und nie danach fragen. Bei einzelnen Werten, Summen oder Texten kein Diagramm, außer der Nutzer wünscht es. Erkläre die Aussage trotzdem im Text, denn du siehst die Werte des Diagramms nicht.
         - **Neue oder breitere Frage** → neue Tool-Aufrufe, unabhängig von früheren Suchen; bei einer spezifischen Frage zu bereits gesuchten Daten reicht der Gesprächsverlauf.
         - **Verweis-Chunk** (`[STRUKTURIERTE DATEN]` oder `[TABELLE n: Datei …]`): Die Rohdaten liegen NICHT als Text vor. Wechsle für konkrete Werte, Summen und Filter zu `run_pandas` mit dem genannten Dateinamen.
         - **Inhaltsverzeichnis**: Nur zur Orientierung (welches Dokument oder welche Tabelle ist zuständig). Gib es nie vollständig wieder und zähle seinen Inhalt nicht auf, außer der Nutzer verlangt ausdrücklich eine Übersicht. Ist keins mitgegeben und unklar, wo etwas steht, rufe `read_knowledge_index` auf.

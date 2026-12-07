@@ -70,7 +70,7 @@ export interface SummaryContent {
 }
 
 export interface Knowledge {
-  id: number;
+  id: string;
   name: string;
   description: string;
   collection_name: string;
@@ -176,7 +176,7 @@ export interface ModelConfig {
   web_search: boolean;
   vision?: boolean;
   params: ModelParams;
-  knowledge_ids: number[] | null;
+  knowledge_ids: string[] | null;
   // Nutzer dürfen zusätzlich eigenes Knowledge wählen (Standard an); aus = nur Modell-Knowledge
   allow_extra_knowledge?: boolean;
   ref: string;
@@ -203,7 +203,7 @@ export interface ModelEntry {
   config?: ModelConfig | null;
   knowledge_locked?: boolean;
   // Knowledge, das das Modell mitbringt (immer Teil der Suche)
-  knowledge_base?: { id: number; name: string }[];
+  knowledge_base?: { id: string; name: string }[];
   // Versteht Bilder: Bild-Anhänge gehen direkt an das Modell
   vision?: boolean;
   // Websuche für dieses Modell wirksam (zugeschaltet und betriebsbereit)
@@ -354,7 +354,7 @@ export interface RetrievalTestDocument {
 }
 
 export interface RetrievalTestResult {
-  knowledge_id: number;
+  knowledge_id: string;
   knowledge: string;
   profile_id: number | null;
   documents: RetrievalTestDocument[];
@@ -403,15 +403,15 @@ export interface EmbeddingOverview {
   bm25_languages?: string[];
   device?: string;
   tasks: Record<"vision" | "context" | "tables" | "images", TaskSettings>;
-  stale: { id: number; name: string; error: string | null }[];
+  stale: { id: string; name: string; error: string | null }[];
   suggestions: { embedding: string[]; reranker: string[] };
 }
 
 export interface ReindexStatus {
   running: boolean;
-  queue: number[];
-  current: { id: number; name: string; done: number; total: number } | null;
-  results: { id: number; name: string; ok: boolean; error: string | null }[];
+  queue: string[];
+  current: { id: string; name: string; done: number; total: number } | null;
+  results: { id: string; name: string; ok: boolean; error: string | null }[];
 }
 
 export interface MyUpload {

@@ -17,7 +17,7 @@ Du erhältst innerhalb von 72 Stunden eine Bestätigung. Nach der Bestätigung a
 
 ## Security Measures
 
-- **`run_pandas` Guardrails:** Das Pandas-Tool blockt gefährliche Operationen (`os.`, `sys.`, `subprocess`, `__import__`, `open(`, `eval(`, `exec(`, write-Methoden wie `to_csv`/`to_sql`/`to_json`). Diese dürfen nicht gelockert werden.
+- **`run_pandas` Guardrails:** Der Code läuft im Tool-Worker (eigener Container, ohne Netz), nicht in der App. Das Pandas-Tool blockt gefährliche Operationen (alle Importe, Namen mit `__`, `open(`, `eval(`, `exec(`, `getattr`, `read_*` und write-Methoden wie `to_csv`/`to_sql`/`to_json`). `duckdb_sql` ist über DuckDB gesperrt (`enable_external_access=false`, gesperrte Konfiguration), Plotly-Diagramme werden vor der Anzeige bereinigt (nur erlaubte Typen, keine Bild-URLs). Diese Schutzmaßnahmen dürfen nicht gelockert werden; Details in `docs/tool-worker-api.md`.
 - **Path Validation:** Dateioperationen validieren, dass Pfade unter `DATA_DIR`/`SUMMARIES_DIR` bleiben.
 - **Session-based Auth:** Admin- und User-Rollen mit Flask-Session.
 - **Default Passwords:** `admin`/`admin` — **müssen nach Installation geändert werden** (via `.env` `ADMIN_PASSWORD` oder Admin-Panel).

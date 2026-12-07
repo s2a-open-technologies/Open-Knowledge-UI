@@ -204,6 +204,7 @@ def test_sql_tools_only_appear_with_a_sql_knowledge():
         names(select_tools(allt, False, True)) == {"web_search_tool"} | SQL_TOOLS
     )  # nur SQL: keine Dokument-Werkzeuge
     assert names(select_tools(allt, False)) == {"web_search_tool"}
+    assert "web_search_tool" not in names(select_tools(allt, True, True, web_blocked=True))
 
 
 # --- PII ---------------------------------------------------------------------------

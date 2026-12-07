@@ -21,9 +21,12 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { DocumentPreviewDialog } from "@/components/DocumentPreviewDialog";
 import { Markdown } from "@/components/Markdown";
+import { PlotlyFigure, type FigureSpec } from "@/components/chat/PlotlyFigure";
 import { toast } from "sonner";
 import { cn, copyText } from "@/lib/utils";
+import type { TimelineItem } from "@/lib/chatStream";
 
 export interface ToolCall {
   name: string;
@@ -61,9 +64,10 @@ export interface ToolResult {
 interface MessageProps {
   role: "user" | "assistant";
   content: string;
-  reasoning?: string;
-  tools?: ToolCall[];
+  // Live: chronologische Denk-/Tool-Reihenfolge. Historie: aus ``content`` geparst.
+  timeline?: TimelineItem[];
   toolResults?: ToolResult[];
+  figures?: FigureSpec[];
   sources?: SourceInfo[];
   streaming?: boolean;
   dimmed?: boolean;
@@ -71,6 +75,8 @@ interface MessageProps {
   waiting?: string;
   failed?: string;
   onRetry?: () => void;
+  // „Als Diagramm darstellen“: nur an der letzten Antwort gesetzt
+  onChart?: () => void;
 }
 
 export interface SourceInfo {
@@ -80,6 +86,9 @@ export interface SourceInfo {
   score: number | null;
   section: string | number | null;
   page?: string | null;
+  // fuer die Seitenvorschau (nur bei Dokumenten mit Seitenbildern)
+  file_group_id?: string | null;
+  page_start?: number | null;
   headers?: Record<string, string> | null;
   snippet?: string;
 }
@@ -96,6 +105,28 @@ export function splitTools(content: string): { body: string; tools: ToolResult[]
     return { body: content.slice(0, start).replace(/\n*$/, ""), tools: JSON.parse(match[1]) };
   } catch {
     return { body: content.slice(0, start).replace(/\n*$/, ""), tools: [] };
+  }
+}
+
+// Auswertungswerkzeuge, deren Ergebnis sich als Diagramm zeigen lässt
+const CHART_TOOLS = ["run_pandas", "sql_query"];
+
+/** „Als Diagramm darstellen“ nur, wenn ausgewertet wurde und noch kein Diagramm da ist. */
+export function canChart(tools: { name: string }[], figureCount: number): boolean {
+  return figureCount === 0 && tools.some((t) => CHART_TOOLS.includes(t.name));
+}
+
+// Historie speichert Diagramme (Plotly-JSON) als <figures>[json]</figures> ganz am Ende.
+export function splitFigures(content: string): { body: string; figures: FigureSpec[] } {
+  const start = content.lastIndexOf("<figures>");
+  if (start === -1) return { body: content, figures: [] };
+  const match = content.slice(start).match(/^<figures>([\s\S]*?)<\/figures>\s*$/);
+  if (!match) return { body: content, figures: [] };
+  const body = content.slice(0, start).replace(/\n*$/, "");
+  try {
+    return { body, figures: JSON.parse(match[1]) };
+  } catch {
+    return { body, figures: [] };
   }
 }
 
@@ -127,6 +158,7 @@ function SourcesBlock({
   onOpenChange: (open: boolean) => void;
   active: number | null;
 }) {
+  const [preview, setPreview] = useState<SourceInfo | null>(null);
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="mt-3 rounded-lg border border-border-base bg-surface">
       <CollapsibleTrigger className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-muted-foreground">
@@ -166,6 +198,16 @@ function SourcesBlock({
                     </p>
                   ) : null}
                 </div>
+                {src.file_group_id && !/\.(csv|xlsx?|md)$/i.test(src.filename) ? (
+                  <button
+                    type="button"
+                    className="shrink-0 rounded px-1.5 py-0.5 text-muted-foreground hover:bg-hover"
+                    title="Seite des Dokuments ansehen"
+                    onClick={() => setPreview(src)}
+                  >
+                    Seite ansehen
+                  </button>
+                ) : null}
                 <span
                   className="shrink-0 rounded bg-background px-1.5 py-0.5 font-mono"
                   title="Score aus Suche und Neusortierung (höher = relevanter)"
@@ -176,6 +218,12 @@ function SourcesBlock({
             );
           })}
         </ol>
+        <DocumentPreviewDialog
+          groupId={preview?.file_group_id ?? null}
+          title={preview?.filename}
+          startPage={preview?.page_start}
+          onOpenChange={(o) => !o && setPreview(null)}
+        />
       </CollapsibleContent>
     </Collapsible>
   );
@@ -183,16 +231,23 @@ function SourcesBlock({
 
 // Splits assistant content on  thinking...</think> blocks (history persists
 // reasoning that way), returning reasoning text + remaining markdown.
-function splitThink(content: string): { reasoning: string; body: string } {
-  const match = content.match(/^<think>([\s\S]*?)<\/think>\s*/);
-  if (match) {
-    return { reasoning: match[1].trim(), body: content.slice(match[0].length) };
+export function splitThink(content: string): { reasoning: string[]; body: string } {
+  const parts: string[] = [];
+  let rest = content;
+  for (;;) {
+    const match = rest.match(/^\s*<think>([\s\S]*?)<\/think>\s*/);
+    if (!match) break;
+    const text = match[1].trim();
+    if (text) parts.push(text);
+    rest = rest.slice(match[0].length);
   }
-  const unclosed = content.match(/^<think>([\s\S]*)$/);
+  const unclosed = rest.match(/^\s*<think>([\s\S]*)$/);
   if (unclosed) {
-    return { reasoning: unclosed[1].trim(), body: "" };
+    const text = unclosed[1].trim();
+    if (text) parts.push(text);
+    rest = "";
   }
-  return { reasoning: "", body: content };
+  return { reasoning: parts, body: rest };
 }
 
 function ReasoningBlock({ text }: { text: string }) {
@@ -289,9 +344,9 @@ function CopyAnswer({ text }: { text: string }) {
 export function Message({
   role,
   content,
-  reasoning,
-  tools,
+  timeline,
   toolResults,
+  figures,
   sources,
   streaming,
   dimmed,
@@ -299,6 +354,7 @@ export function Message({
   waiting,
   failed,
   onRetry,
+  onChart,
 }: MessageProps) {
   const [resultsOpen, setResultsOpen] = useState(false);
   const uid = useId();
@@ -322,13 +378,15 @@ export function Message({
     const t = window.setTimeout(() => setActiveSource(null), 3000);
     return () => window.clearTimeout(t);
   }, [activeSource]);
-  const split = role === "assistant" ? splitSources(content) : { body: content, sources: [] };
+  const withFigures = role === "assistant" ? splitFigures(content) : { body: content, figures: [] as FigureSpec[] };
+  const split = role === "assistant" ? splitSources(withFigures.body) : { body: content, sources: [] };
+  const shownFigures = figures && figures.length > 0 ? figures : withFigures.figures;
   const withTools = role === "assistant" ? splitTools(split.body) : { body: split.body, tools: [] as ToolResult[] };
-  const parsed = role === "assistant" ? splitThink(withTools.body) : { reasoning: "", body: content };
+  const parsed = role === "assistant" ? splitThink(withTools.body) : { reasoning: [], body: content };
   const shownTools = toolResults && toolResults.length > 0 ? toolResults : withTools.tools;
   const storedMasked = !(toolResults && toolResults.length > 0) && withTools.tools.length > 0;
   const shownSources = sources && sources.length > 0 ? sources : split.sources;
-  const reasoningText = reasoning || parsed.reasoning;
+  const reasoningParts = parsed.reasoning;
 
   return (
     <div
@@ -355,9 +413,15 @@ export function Message({
         </div>
       ) : null}
 
-      {reasoningText ? <ReasoningBlock text={reasoningText} /> : null}
-
-      {tools?.map((tool, i) => <ToolIndicator key={i} tool={tool} />)}
+      {timeline
+        ? timeline.map((item, i) =>
+            item.kind === "reasoning" ? (
+              <ReasoningBlock key={`reasoning-${i}`} text={item.text} />
+            ) : (
+              <ToolIndicator key={`tool-${i}`} tool={item} />
+            ),
+          )
+        : reasoningParts.map((text, i) => <ReasoningBlock key={`history-${i}`} text={text} />)}
 
       {shownTools.length > 0 ? (
         <div className="my-2 text-sm">
@@ -404,6 +468,14 @@ export function Message({
         <p className="whitespace-pre-wrap">{content}</p>
       )}
 
+      {role === "assistant" && shownFigures.length > 0 ? (
+        <div className="mt-3 flex flex-col gap-3">
+          {shownFigures.map((f, i) => (
+            <PlotlyFigure key={i} figure={f} />
+          ))}
+        </div>
+      ) : null}
+
       {role === "assistant" && shownSources.length > 0 ? (
         <SourcesBlock sources={shownSources} idPrefix={uid} open={sourcesOpen} onOpenChange={setSourcesOpen} active={activeSource} />
       ) : null}
@@ -411,6 +483,16 @@ export function Message({
       {role === "assistant" && parsed.body && !streaming ? (
         <div className="flex flex-wrap items-center gap-1">
           <CopyAnswer text={parsed.body} />
+          {onChart && canChart(shownTools, shownFigures.length) ? (
+            <button
+              type="button"
+              onClick={onChart}
+              className="mt-2 inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-hover"
+            >
+              <BarChart3 className="size-3.5" />
+              Als Diagramm darstellen
+            </button>
+          ) : null}
           {onRetry && !failed ? (
             <button
               type="button"

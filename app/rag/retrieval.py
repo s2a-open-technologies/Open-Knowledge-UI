@@ -89,10 +89,12 @@ class RetrievalScope:
     identity: dict = field(default_factory=dict, compare=False)
     # Hinweise zu nicht erreichbaren Quellen (fuer die Anzeige), vom Retriever befuellt
     warnings: list = field(default_factory=list, compare=False)
+    # Diagramme (Plotly-JSON) aus run_pandas; gehen nur an die Anzeige, nie ans Modell
+    figures: list = field(default_factory=list, compare=False)
     # Nutzer des Requests: bestimmt den Ordner der Analysen (Werkzeuge des Modells)
     user_id: int | None = field(default=None, compare=False)
     # SQL-Quellen: (Knowledge-ID, Name, JSON der Konfiguration inkl. Passwort; bleibt im Prozess)
-    sql_sources: tuple[tuple[int, str, str], ...] = field(default=(), compare=False)
+    sql_sources: tuple[tuple[str, str, str], ...] = field(default=(), compare=False)
 
 
 _scope: ContextVar[RetrievalScope | None] = ContextVar("retrieval_scope", default=None)

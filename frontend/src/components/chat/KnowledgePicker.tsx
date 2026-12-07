@@ -13,10 +13,10 @@ import type { Knowledge } from "@/lib/types";
 interface KnowledgePickerProps {
   knowledge: Knowledge[];
   // null = alle Bereiche durchsuchen
-  selectedIds: number[] | null;
-  onChange: (ids: number[] | null) => void;
+  selectedIds: string[] | null;
+  onChange: (ids: string[] | null) => void;
   // Knowledge, das das Modell mitbringt: immer dabei, nicht abwählbar. Dann gilt: nichts gewählt = nur das.
-  base?: { id: number; name: string }[];
+  base?: { id: string; name: string }[];
 }
 
 export function KnowledgePicker({
@@ -47,7 +47,7 @@ export function KnowledgePicker({
           ? (knowledge.find((k) => k.id === effective[0])?.name ?? "Knowledge")
           : `${effective.length} Knowledges`;
 
-  const toggle = (id: number, checked: boolean) => {
+  const toggle = (id: string, checked: boolean) => {
     const next = checked
       ? [...new Set([...effective, id])]
       : effective.filter((x) => x !== id);

@@ -26,6 +26,7 @@ import {
   writeSeenDefault,
 } from "@/lib/modelChoice";
 import { ChatSocket, type ChatStreamEvent } from "@/lib/chatSocket";
+import { webSearchBlocked } from "@/lib/webSearch";
 import {
   applyStreamEvent,
   visibleImageIds,
@@ -59,13 +60,14 @@ function updateLastAssistant(
 const KNOWLEDGE_KEY = "rag.selectedKnowledge";
 
 // Ohne gespeicherte Auswahl ist kein Knowledge gewählt; "all" steht für „alle“ (null).
-function loadSelectedKnowledge(): number[] | null {
+function loadSelectedKnowledge(): string[] | null {
   try {
     const raw = localStorage.getItem(KNOWLEDGE_KEY);
     if (!raw) return [];
     if (raw === "all") return null;
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map(Number) : [];
+    // Alte Auswahl enthielt Integer-IDs; die sind nach der UUID-Umstellung ungueltig.
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
   } catch {
     return [];
   }
@@ -135,7 +137,7 @@ export function ChatPage() {
     inputRef.current = input;
   }, [input]);
   const [knowledge, setKnowledge] = useState<Knowledge[]>([]);
-  const [selectedKnowledge, setSelectedKnowledge] = useState<number[] | null>(
+  const [selectedKnowledge, setSelectedKnowledge] = useState<string[] | null>(
     loadSelectedKnowledge,
   );
 
@@ -236,7 +238,7 @@ export function ChatPage() {
     writeChosenModel(ref);
   };
 
-  const changeKnowledge = (ids: number[] | null) => {
+  const changeKnowledge = (ids: string[] | null) => {
     setSelectedKnowledge(ids);
     try {
       if (ids === null) localStorage.setItem(KNOWLEDGE_KEY, "all");
@@ -370,7 +372,7 @@ export function ChatPage() {
           role: "assistant",
           content: "",
           streaming: true,
-          tools: [],
+          timeline: [],
           toolResults: [],
           waiting: waitingText(attachments, sees),
         },
@@ -462,6 +464,12 @@ export function ChatPage() {
     void sendMessage(question.content, !last.failed);
   }, [messages, streaming, sendMessage]);
 
+  // Folgefrage ohne Tippen: das Modell kennt Verlauf und Ergebnis
+  const chart = useCallback(() => {
+    if (streaming) return;
+    void sendMessage("Stelle das Ergebnis als passendes Diagramm dar.");
+  }, [streaming, sendMessage]);
+
   const submit = () => {
     const message = input.trim();
     if (!message) return;
@@ -544,6 +552,7 @@ export function ChatPage() {
       onToggleMic={toggleMic}
       micEnabled={sttConfig.enabled && sttConfig.available}
       webSearch={Boolean(activeModel?.web_search)}
+      webSearchBlocked={webSearchBlocked(knowledge, selectedKnowledge, baseKnowledge.map((k) => k.id), knowledgeLocked)}
       piiActive={piiActive}
       textareaRef={textareaRef}
     />
@@ -575,15 +584,16 @@ export function ChatPage() {
               key={i}
               role={m.role}
               content={m.content}
-              reasoning={m.reasoning}
-              tools={m.tools}
+              timeline={m.timeline}
               toolResults={m.toolResults}
+              figures={m.figures}
               sources={m.sources}
               streaming={m.streaming}
               attachments={m.attachments}
               waiting={m.waiting}
               failed={m.failed}
               onRetry={i === messages.length - 1 && !streaming ? retry : undefined}
+              onChart={i === messages.length - 1 && !streaming ? chart : undefined}
             />
           ))}
         </div>

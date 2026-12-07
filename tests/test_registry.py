@@ -103,14 +103,18 @@ def test_resolve_clone_uses_its_config_and_base_model(conn):
     clone = store.clone_model(base, "Recht")
     store.save_model_config(
         clone["ref"],
-        {"system_prompt": "Juristisch", "params": {"top_k": 10}, "knowledge_ids": [4]},
+        {
+            "system_prompt": "Juristisch",
+            "params": {"top_k": 10},
+            "knowledge_ids": ["kb-4"],
+        },
     )
     r = registry.resolve_model(clone["ref"])
     assert (r.model_id, r.display_name) == ("qwen", "Recht")
     assert (r.system_prompt, r.params, r.knowledge_ids) == (
         "Juristisch",
         {"top_k": 10},
-        (4,),
+        ("kb-4",),
     )
 
 

@@ -21,7 +21,7 @@ export function KnowledgeIndexCard({
   canWrite,
   refreshKey,
 }: {
-  knowledgeId: number;
+  knowledgeId: string;
   canWrite: boolean;
   // ändert sich nach Upload/Löschen und lädt das Verzeichnis neu
   refreshKey?: unknown;

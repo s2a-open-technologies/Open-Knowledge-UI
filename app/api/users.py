@@ -213,14 +213,14 @@ def _grants(body: AccessUpdate) -> list[dict]:
 
 
 @router.get("/knowledge/{knowledge_id}/access", response_model=Access)
-def knowledge_access_get(knowledge_id: int, user: KnowledgeSharer):
+def knowledge_access_get(knowledge_id: str, user: KnowledgeSharer):
     if not access.can_access_knowledge(user, knowledge_id, "write"):
         raise fail("Knowledge nicht gefunden", 404)
     return access.get_access("knowledge", knowledge_id)
 
 
 @router.put("/knowledge/{knowledge_id}/access", response_model=Access)
-def knowledge_access_set(knowledge_id: int, user: KnowledgeSharer, body: AccessUpdate | None = None):
+def knowledge_access_set(knowledge_id: str, user: KnowledgeSharer, body: AccessUpdate | None = None):
     if not access.can_access_knowledge(user, knowledge_id, "write"):
         raise fail("Knowledge nicht gefunden", 404)
     body = body or AccessUpdate()

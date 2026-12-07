@@ -74,7 +74,7 @@ def status() -> dict:
         }
 
 
-def is_locked(knowledge_id: int | None) -> bool:
+def is_locked(knowledge_id: str | None) -> bool:
     """Waehrend des Neu-Indexierens sind Einlesen/Loeschen/Umbenennen dieses Knowledge gesperrt."""
     with _lock:
         if not _state["running"]:
@@ -85,7 +85,7 @@ def is_locked(knowledge_id: int | None) -> bool:
         )
 
 
-def start(knowledge_ids: list[int], client, sparse, wait: bool = False) -> None:
+def start(knowledge_ids: list[str], client, sparse, wait: bool = False) -> None:
     """Startet den Hintergrund-Job fuer die Knowledge-Bereiche (nacheinander).
 
     Raises:
@@ -179,7 +179,7 @@ def reindex_knowledge(
     paths = kb_store.knowledge_paths(k)
     old_collection = k["collection_name"]
     new_collection = next_collection_name(client, old_collection)
-    documents = get_db_service().get_all_documents(k["id"])
+    documents = get_db_service().get_all_documents(k["row_id"])
 
     ensure_collection(client, new_collection, dimension)
     try:

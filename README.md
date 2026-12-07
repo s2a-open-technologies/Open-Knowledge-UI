@@ -17,7 +17,9 @@ Ein Open-Source-RAG für eigene Dokumente, gebaut auf **Qualität** und volle Ko
 - **Beliebige LLMs**: OpenAI-kompatible Verbindungen (LiteLLM, vLLM, Ollama, OpenAI) mit Modellliste, eigenem Prompt und Parametern pro Modell. Das Knowledge eines Modells ist die Basis jeder Suche; Nutzer können im Chat eigenes Knowledge dazuwählen (pro Modell abschaltbar).
 - **Externe Quellen**: Ein fremder Qdrant lässt sich als Knowledge anbinden (nur lesen, live abgefragt, mit dem Embedding-Modell der Quelle) und wie jedes Knowledge freigeben und an Modelle hängen.
 - **SQL-Datenbanken als Knowledge**: PostgreSQL, MySQL/MariaDB, SQL Server und SQLite werden live und nur lesend abgefragt (nichts wird kopiert). Ein Wertverzeichnis hilft dem Modell, Schreibweisen wie „Stühle“ zu `Stuhl` und `Bürostuhl` zu finden. Details unten.
-- **Datenauswertung in einem eigenen Container**: Pandas-Code auf CSV/Excel läuft im isolierten `tool-worker`, nicht in der App.
+- **Datenauswertung und Diagramme in einem eigenen Container**: Pandas-Code auf CSV/Excel läuft im isolierten `tool-worker`, nicht in der App. Mehrere Tabellen lassen sich per DuckDB-SQL verknüpfen, SciPy und statsmodels liefern Statistik und Prognosen, Plotly-Diagramme erscheinen interaktiv im Chat. Das Modell zeichnet bei Verläufen, Vergleichen und Prognosen von selbst; unter jeder Auswertung gibt es „Als Diagramm darstellen“.
+- **Dokument-Vorschau**: Beim Einlesen von PDF, Word, ODT und Bildern entsteht von jeder Seite ein Bild, **verschlüsselt in der Datenbank** (nicht als Datei). Das Original wird weiterhin nicht aufbewahrt. Die Vorschau gibt es in der Dokumentliste und über „Seite ansehen“ an jeder Quelle im Chat.
+- **Meine Ablagen**: Vom Modell abgelegte Markdown-Dateien als kompakte Liste: ansehen, bearbeiten, löschen und herunterladen als Markdown, Word oder PDF.
 - **PII-Filter** (optional): Ist ein Sanitizer eingerichtet, geht der ganze Kontext maskiert an das Modell, fail-closed; die Antwort wird live zurückübersetzt.
 - Optional: Websuche über SearXNG, die du pro Modell zuschaltest (Standard aus). Mit PII-Filter werden Suchanfragen vorher maskiert; ohne Filter nur nach ausdrücklicher Freigabe.
 
@@ -70,7 +72,7 @@ Unter Windows genügt ein Doppelklick auf `start.bat` (bzw. `python run_windows.
 
 **Bilder im Chat:** Fotos, Screenshots und Scans lassen sich anhängen oder einfügen. Das Bildmodell liest sie einmal zu Text (durchsuchbar, PII-gefiltert, Karte „Bilder im Chat“ unter *Einlesen & Modelle*); Modelle mit dem Schalter „Versteht Bilder“ sehen das Bild zusätzlich selbst. Der PII-Filter kann Bilder nicht schwärzen.
 
-**Ohne Docker** (Linux/Windows nativ) gibt es die Tool-Worker nicht: Pandas-Auswertungen und SQL-Knowledge melden dann „nicht verfügbar“, alles andere funktioniert. Wer sie braucht, startet die Worker per Docker (`docker compose up -d tool-worker tool-worker-sql`) und stellt die Adressen unter *Administration › Tools* ein.
+**Ohne Docker** (Linux/Windows nativ) gibt es die Tool-Worker nicht: Pandas-Auswertungen, Diagramme, SQL-Knowledge, die Seitenvorschau von Word/ODT und der PDF-Download von Ablagen melden dann „nicht verfügbar“ bzw. fehlen, alles andere funktioniert (PDF-Vorschau und Bilder brauchen den Worker nicht). Wer sie braucht, startet die Worker per Docker (`docker compose up -d tool-worker tool-worker-sql`) und stellt die Adressen unter *Administration › Tools* ein.
 
 ### Anmeldung mit LDAP / OIDC (optional)
 
@@ -106,9 +108,17 @@ Admins binden PostgreSQL, MySQL/MariaDB, SQL Server oder SQLite an (*Knowledge �
 
 Embedding und Reranking über **Text Embeddings Inference** laufen auch auf ARM; Infinity gibt es nur für amd64. Wie TEI/Infinity als Connection eingetragen werden, steht im Changelog (0.2.0).
 
-### Tool-Worker (Pandas-Auswertungen)
+### Tool-Worker (Auswertungen, Diagramme, Office-Umwandlung)
 
-Auswertungen von CSV/Excel (`run_pandas`) laufen nicht in der App, sondern im eigenen Container `tool-worker` (nicht als root, nur lesender Datenzugriff, kein Ausgang nach außen). Das Token (`TOOL_WORKER_TOKEN`) steht in der `.env`, siehe Schnellstart. Ohne laufenden Worker funktioniert der Chat weiter, nur die Pandas-Auswertung meldet „Codeausführung nicht verfügbar“. Details: [`docs/tool-worker-api.md`](./docs/tool-worker-api.md).
+Alles, was Code oder fremde Programme ausführt, läuft nicht in der App, sondern im eigenen Container `tool-worker` (nicht als root, nur lesender Datenzugriff, kein Ausgang nach außen, `read_only`, `cap_drop: ALL`). Das Token (`TOOL_WORKER_TOKEN`) steht in der `.env`, siehe Schnellstart. Was der Worker kann:
+
+| Funktion | Wofür |
+|---|---|
+| `run_pandas` | Pandas-Auswertungen auf CSV/Excel, auch über mehrere Dateien (bis zu 5); im Code stehen `pd`, `np`, `stats` (SciPy), `sm` (statsmodels), `duckdb_sql(...)` (SQL über die geladenen Tabellen) und `px`/`go` (Plotly) bereit |
+| Diagramme | Der Worker liefert die Diagrammdaten (höchstens 4 MB, 3 je Aufruf), der Browser zeichnet sie; das Modell sieht nur einen Satz dazu, nie die Werte |
+| `/v1/office/to-pdf` | LibreOffice wandelt Word/ODT in PDF um: für die Seitenvorschau beim Einlesen und den PDF-Download der Ablagen |
+
+Das Image ist mit rund 1 GB deutlich größer als früher (LibreOffice, SciPy, statsmodels, DuckDB, Plotly). Nach dem Update daher einmal `docker compose build tool-worker` bzw. `docker compose up -d --build`; bei Mac `python run_mac.py`. Ohne laufenden Worker funktioniert der Chat weiter, nur die jeweilige Funktion meldet „Codeausführung nicht verfügbar“ bzw. „PDF-Erzeugung gerade nicht möglich“. Limits (Zeit, Speicher, Ausgabe) stellst du unter *Administration › Tools* ein. Details und Sicherheitsmodell: [`docs/tool-worker-api.md`](./docs/tool-worker-api.md).
 
 ## Modelle und Hardware
 
@@ -154,7 +164,7 @@ Selbstauskunft mit Fundstellen und ehrlich benannten Lücken (keine Zertifizieru
 - [`docs/data-mapping.md`](./docs/data-mapping.md): Datenflüsse, Aufbewahrung, Betroffenenrechte (Start für VVT/DSFA)
 - [`docs/rahmenwerke.md`](./docs/rahmenwerke.md): Einordnung für SOC 2, NIS2, ISO 27001, CRA, DSGVO
 - [`docs/sanitizer-api.md`](./docs/sanitizer-api.md): Schnittstelle des PII-Filters (mit OpenAPI-Datei und Beispiel-Adapter)
-- [`docs/tool-worker-api.md`](./docs/tool-worker-api.md): Tool-Worker (isolierte Codeausführung), Sicherheitsmodell und Grenzen
+- [`docs/tool-worker-api.md`](./docs/tool-worker-api.md): Tool-Worker (isolierte Codeausführung, Analysewerkzeuge, Diagramme, Office-Umwandlung), Sicherheitsmodell, Grenzen und Image
 - [`docs/sql-knowledge.md`](./docs/sql-knowledge.md): SQL-Datenbanken als Knowledge (Einrichtung, Sicherheit, PII, Grenzen)
 - [`SECURITY.md`](./SECURITY.md), [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)
 
@@ -174,6 +184,8 @@ Selbstauskunft mit Fundstellen und ehrlich benannten Lücken (keine Zertifizieru
 | Qdrant nicht erreichbar | `docker compose ps` bzw. `QDRANT_HOST`/`QDRANT_PORT` prüfen. |
 | `docker compose` bricht mit „TOOL_WORKER_TOKEN“ ab | Token in der `.env` setzen (Schnellstart); `run_mac.py` macht das selbst. |
 | „Codeausführung nicht verfügbar“ / „SQL-Dienst nicht verfügbar“ | Läuft `tool-worker` bzw. `tool-worker-sql`? Status und Adresse stehen unter *Administration › Tools*; das Token muss in App und Worker gleich sein. |
+| „PDF-Erzeugung gerade nicht möglich“, Word/ODT ohne Vorschau | Der Pandas-Worker (`tool-worker`) muss laufen und ein Image mit LibreOffice haben: nach dem Update `docker compose build tool-worker`. Dokumente, die vor dem Update eingelesen wurden, haben keine Seitenbilder; erneut hochladen. |
+| Diagramm fehlt oder „Diagramm … nicht darstellbar“ | Nur Balken, Linien/Punkte, Histogramm, Box, Violin, Torte, Heatmap und Konturen, höchstens 4 MB. Das Modell bekommt die Fehlermeldung und kann es mit weniger Daten erneut versuchen. |
 | Alembic scheitert an vorhandenen Tabellen | `alembic stamp head`, wenn die Datenbank schon aktuell ist. |
 | Modell lädt nicht | Status und Fehlertext stehen unter *Einlesen & Modelle*; ohne Internet können HuggingFace-Modelle nicht geladen werden. |
 | Reranking fehlt in der Suche | Der Reranker lädt beim Start im Hintergrund; schlägt das fehl, läuft die Suche ohne Neusortierung weiter. |

@@ -39,7 +39,7 @@ from app.api.schemas.models import (
     ModelConfigSave,
     ModelList,
 )
-from app.auth.access import can_use_model
+from app.auth.access import accessible_knowledge_ids, can_use_model
 from app.auth.auth import CurrentUser, ModelAdmin
 from app.auth.users import has_permission
 from app.llm import connections as store
@@ -77,6 +77,11 @@ def connections_create(_user: ModelAdmin, body: ConnectionCreate | None = None):
     except ValueError as e:
         raise fail(str(e), 400)
     registry.clear_caches()
+    if created.get("kind", "llm") == "llm":
+        try:  # Kontextfenster des Modells als num_ctx in die Modell-Einstellungen (best effort)
+            registry.apply_discovered_contexts(created["id"])
+        except Exception:
+            logger.warning("Kontextfenster der neuen Connection nicht übernommen", exc_info=True)
     return created
 
 
@@ -181,13 +186,17 @@ def models_list(user: CurrentUser, visible: str | None = None, refresh: str | No
     from app.agent.tools.web_access import web_search_available
 
     web_ready = web_search_available()
+    readable = accessible_knowledge_ids(user, "read")
     names = {k["id"]: k["name"] for k in list_knowledge()}
     for m in result["models"]:
         cfg = m.get("config")
         ids = (cfg or {}).get("knowledge_ids") or []
         # Gesperrt ist die Auswahl nur, wenn der Admin zusaetzliches Knowledge nicht erlaubt hat.
         m["knowledge_locked"] = bool(ids) and not (cfg or {}).get("allow_extra_knowledge", True)
-        m["knowledge_base"] = [{"id": i, "name": names[i]} for i in ids if i in names]
+        # Die Modell-Zuordnung ist keine Freigabe: fremdes Knowledge bleibt unsichtbar.
+        m["knowledge_base"] = [
+            {"id": i, "name": names[i]} for i in ids if i in names and i in readable
+        ]
         m["vision"] = bool((cfg or {}).get("vision"))
         # Wirksame Websuche (am Modell zugeschaltet und betriebsbereit): Globus im Chat
         m["web_search"] = bool((cfg or {}).get("web_search")) and web_ready

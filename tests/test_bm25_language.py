@@ -103,7 +103,7 @@ def test_existing_knowledge_without_a_language_is_english_and_stale_under_the_ge
     s = db.get_session()
     from app.core.models import Knowledge
 
-    s.query(Knowledge).filter_by(id=kb["id"]).update({"bm25_language": None})
+    s.query(Knowledge).filter_by(uuid=kb["id"]).update({"bm25_language": None})
     s.commit()
     s.close()
     legacy = knowledge.get_knowledge(kb["id"])

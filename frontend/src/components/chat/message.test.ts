@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { splitSources, splitTools, type SourceInfo, type ToolResult } from "@/components/chat/Message";
+import {
+  canChart,
+  splitFigures,
+  splitSources,
+  splitThink,
+  splitTools,
+  type SourceInfo,
+  type ToolResult,
+} from "@/components/chat/Message";
 
 // Historie speichert Werkzeuge/Quellen als JSON-Block am Ende der Nachricht.
 // Parser muessen bei kaputtem JSON die Blöcke trotzdem vom Text abtrennen.
@@ -38,6 +46,26 @@ describe("splitTools", () => {
   });
 });
 
+describe("splitThink", () => {
+  it("liest mehrere fuehrende Denkbloecke als getrennte Teile", () => {
+    const r = splitThink("<think>Erster Block</think>\n<think>Zweiter Block</think>Antwort");
+    expect(r.reasoning).toEqual(["Erster Block", "Zweiter Block"]);
+    expect(r.body).toBe("Antwort");
+  });
+
+  it("behaelt einen ungeschlossenen Denkblock getrennt vom Text", () => {
+    const r = splitThink("<think>Noch am Denken");
+    expect(r.reasoning).toEqual(["Noch am Denken"]);
+    expect(r.body).toBe("");
+  });
+
+  it("laesst Text ohne Denkblock unveraendert", () => {
+    const r = splitThink("Einfache Antwort");
+    expect(r.reasoning).toEqual([]);
+    expect(r.body).toBe("Einfache Antwort");
+  });
+});
+
 describe("splitSources", () => {
   it("laesst Text ohne Block unveraendert", () => {
     const r = splitSources("Antwort ohne Quellen");
@@ -57,5 +85,31 @@ describe("splitSources", () => {
     const r = splitSources("Antwort\n<sources>[broken]</sources>");
     expect(r.body).toBe("Antwort");
     expect(r.sources).toEqual([]);
+  });
+});
+describe("splitFigures", () => {
+  it("trennt den Diagramm-Block ab, auch hinter den Quellen", () => {
+    const fig = [{ data: [{ type: "bar", y: [1] }], layout: { title: "A" } }];
+    const text = `Antwort\n\n<sources>[]</sources>\n\n<figures>${JSON.stringify(fig)}</figures>`;
+    const out = splitFigures(text);
+    expect(out.figures).toEqual(fig);
+    expect(splitSources(out.body).body).toBe("Antwort");
+  });
+  it("behält den Text bei kaputtem JSON", () => {
+    const out = splitFigures("Hallo\n\n<figures>{kaputt</figures>");
+    expect(out).toEqual({ body: "Hallo", figures: [] });
+  });
+  it("ohne Block unverändert", () => {
+    expect(splitFigures("Hallo")).toEqual({ body: "Hallo", figures: [] });
+  });
+});
+
+describe("canChart", () => {
+  it("nur bei Auswertung ohne vorhandenes Diagramm", () => {
+    expect(canChart([{ name: "run_pandas" }], 0)).toBe(true);
+    expect(canChart([{ name: "sql_query" }], 0)).toBe(true);
+    expect(canChart([{ name: "run_pandas" }], 1)).toBe(false);
+    expect(canChart([{ name: "document_search_tool" }], 0)).toBe(false);
+    expect(canChart([], 0)).toBe(false);
   });
 });

@@ -78,6 +78,12 @@ class RunPandasInput(BaseModel):
     filename: str = Field(
         description="Name der Datei aus der Dateiliste (z. B. 'sales.xlsx')"
     )
+    extra_files: list[str] | None = Field(
+        default=None,
+        max_length=4,
+        description="Weitere Dateien aus der Dateiliste für Auswertungen über mehrere Tabellen "
+        "(Joins). 'df' und 't1' = filename, 't2', 't3', ... = extra_files in dieser Reihenfolge.",
+    )
     code: str = Field(
         description="""Python/Pandas-Code, der auf dem DataFrame 'df' ausgeführt wird.
         Beispiele:
@@ -248,6 +254,7 @@ Filterungen, Gruppierungen und Aggregationen – wie ein professioneller Datenan
 
 ### Input:
 - filename: Name der Datei (z. B. "sales.xlsx")
+- extra_files: (optional) weitere Dateien aus der Dateiliste, wenn Tabellen verknüpft werden sollen
 - code: Python/Pandas-Code, der auf dem DataFrame 'df' ausgeführt wird
 
 ### Code-Beispiele:
@@ -257,18 +264,30 @@ Filterungen, Gruppierungen und Aggregationen – wie ein professioneller Datenan
 - Gruppierung: result = df.groupby('Kategorie')['Umsatz'].sum()
 - Count unique: result = df['Kunde'].nunique()
 - Mehrere Metriken: result = df.agg({'Umsatz': ['sum', 'mean'], 'Menge': 'sum'})
+- Diagramm (Verlauf): result = px.line(df.groupby(['Monat', 'Region'], as_index=False)['Umsatz'].sum(), x='Monat', y='Umsatz', color='Region', title='Umsatz je Region')
 
 ### WICHTIG:
+- KEINE `import`-Zeilen schreiben (sie werden blockiert): `pd`, `np`, `px`, `go`, `stats`, `sm` sind schon geladen.
 - Der DataFrame ist als Variable `df` verfügbar.
 - Pandas ist als `pd` importiert.
 - NumPy ist als `np` importiert.
+- Diagramme: `px` (plotly.express) und `go` (plotly.graph_objects) stehen bereit. Weise die Figur `result` zu
+  (oder `fig`), dann sieht der Nutzer das interaktive Diagramm. Du erhältst nur einen Satz dazu, nicht die
+  Werte. Erlaubt: bar, line/scatter, histogram, box, violin, pie, heatmap, contour (kein 3D, keine Karten).
+  Aggregiere vorher (groupby): höchstens 4 MB pro Diagramm, höchstens 3 Diagramme pro Aufruf.
+- `stats` (SciPy `scipy.stats`) und `sm` (statsmodels `statsmodels.api`) stehen für Statistik zur Verfügung,
+  z. B. `stats.ttest_ind(a, b)`, `sm.OLS(y, sm.add_constant(x)).fit().summary()`.
+- Mehrere Tabellen: mit `extra_files` ist `dfs` ein Dict Dateiname -> DataFrame, und
+  `duckdb_sql("SELECT ... FROM t1 JOIN t2 USING (kunde)")` führt SQL über die Tabellen `t1` (= filename),
+  `t2`, `t3`, ... (= extra_files in der angegebenen Reihenfolge) aus und liefert einen DataFrame.
+  `duckdb_sql` liest keine Dateien, es kennt nur diese Tabellen.
 - Das Ergebnis MUSS der Variable `result` zugewiesen werden.
 - Nur lesende Operationen erlaubt (keine Datei-Exports).
 
 ### Sicherheit:
 Der Code läuft isoliert in einem eigenen Container und wird vorher geprüft. Nicht erlaubt sind:
 Importe, Zugriffe auf Namen mit "__", open, eval, exec, compile, getattr, type, Lesen und Schreiben von Dateien
-(read_*, to_csv, to_excel, …). Nur df, pd, np und result stehen zur Verfügung.
+(read_*, to_csv, to_excel, …). Es stehen df, dfs, pd, np, px, go, stats, sm, duckdb_sql und result zur Verfügung.
 
 ### Output:
 Ein String mit dem Analyseergebnis oder einer Fehlermeldung bei Problemen.
@@ -535,23 +554,32 @@ class CustomTools:
         except Exception as e:
             return f"FEHLER beim Laden von '{filename}': {type(e).__name__}: {e}"
 
-    def run_pandas(self, filename: str, code: str) -> str:
-        """Führt Pandas-Code auf einer Datei aus. Die Ausführung läuft im Tool-Worker (eigener Container)."""
+    def run_pandas(
+        self, filename: str, code: str, extra_files: list[str] | None = None
+    ) -> str:
+        """Führt Pandas-Code auf einer oder mehreren Dateien aus (Tool-Worker, eigener Container)."""
         phase_logger.log_phase(Phase.TOOL_EXECUTION, "Tool: run_pandas")
         start_time = time.time()
 
-        path = self._allowed_files().get(filename)
-        rel = os.path.relpath(path, self.DATA_DIR) if path else ""
-        if not path or rel.startswith(".."):
-            return (
-                f"FEHLER: Datei '{filename}' konnte nicht geladen werden: "
-                f"Datei '{filename}' ist nicht verfügbar"
-            )
+        allowed = self._allowed_files()
+        rels: list[str] = []
+        for name in [filename, *(extra_files or [])]:
+            path = allowed.get(name)
+            rel = os.path.relpath(path, self.DATA_DIR) if path else ""
+            if not path or rel.startswith(".."):
+                return (
+                    f"FEHLER: Datei '{name}' konnte nicht geladen werden: "
+                    f"Datei '{name}' ist nicht verfügbar"
+                )
+            rels.append(rel.replace(os.sep, "/"))
         limits = worker_config.load()
+        figures: list = []
         try:
             out = get_client().run_pandas(
-                rel.replace(os.sep, "/"),
+                rels[0],
                 code,
+                extra_files=rels[1:] or None,
+                figures_out=figures,
                 timeout_s=limits.timeout_s,
                 memory_mb=limits.memory_mb,
                 max_output_chars=limits.max_output_chars,
@@ -569,6 +597,9 @@ class CustomTools:
             "Tool: run_pandas | fertig",
             duration=time.time() - start_time,
         )
+        scope = get_scope_or_none()
+        if figures and scope is not None:
+            scope.figures.extend(figures)  # nur Anzeige; das Modell bekommt den Textsatz im Ergebnis
         return out
 
     def _validate_summary_filename(self, filename: str) -> str:

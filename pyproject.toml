@@ -81,7 +81,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # Nur fuer Tests des Tool-Workers (SQL-Rolle); das Worker-Image installiert sie selbst
-worker = ["sqlglot>=30.24.0", "pymysql>=1.1", "pymssql>=2.3"]
+worker = ["sqlglot>=30.24.0", "pymysql>=1.1", "pymssql>=2.3", "duckdb>=1.4", "scipy>=1.14", "statsmodels>=0.14", "plotly>=6"]
 test = [
     "fakeredis>=2.40.0",
     "httpx>=0.28.1",

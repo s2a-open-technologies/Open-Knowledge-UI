@@ -120,3 +120,41 @@ def test_normal_users_download_their_own_summaries_as_md_and_docx(app, db):
         assert b.get(
             f"/api/summaries/../u{alice['id']}/bericht.md/download-{kind}"
         ).status_code in (400, 404)
+
+
+def test_pdf_download_goes_through_the_worker_and_stays_private(app, db, monkeypatch):
+    import io
+
+    from docx import Document
+
+    from app.agent.toolworker import client as worker
+    from app.agent.toolworker.client import ToolWorkerUnavailable
+
+    seen = {}
+
+    class Fake:
+        def office_to_pdf(self, data, suffix):
+            seen["docx"] = Document(io.BytesIO(data)).paragraphs[0].text
+            seen["suffix"] = suffix
+            return b"%PDF-1.7 fake"
+
+    monkeypatch.setattr(worker, "get_client", lambda role="pandas": Fake())
+    alice, bob = add_user(db, "alice", "user"), add_user(db, "bob", "user")
+    a, b = client_for(app, alice), client_for(app, bob)
+    a.put("/api/summaries/bericht.md", json={"content": "# Titel\n\nText"})
+
+    pdf = a.get("/api/summaries/bericht.md/download-pdf")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert "bericht.pdf" in pdf.headers["Content-Disposition"]
+    assert seen == {"docx": "Titel", "suffix": ".docx"}
+    assert b.get("/api/summaries/bericht.md/download-pdf").status_code == 404
+    assert a.get("/api/summaries/gibtsnicht.md/download-pdf").status_code == 404
+
+    class Down:
+        def office_to_pdf(self, data, suffix):
+            raise ToolWorkerUnavailable("nicht erreichbar")
+
+    monkeypatch.setattr(worker, "get_client", lambda role="pandas": Down())
+    gone = a.get("/api/summaries/bericht.md/download-pdf")
+    assert gone.status_code == 503 and "PDF-Erzeugung" in gone.json()["error"]

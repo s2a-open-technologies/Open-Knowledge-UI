@@ -209,3 +209,94 @@ def test_hook_blocks_writing_without_ast(csv, tmp_path):
 def test_hook_blocks_network_without_ast(csv):
     out = run_child_directly(csv, "pd.io.common.urlopen('http://127.0.0.1:9')")
     assert out["ok"] is False and "blockiert" in out["error"]
+
+
+# --- Mehrere Dateien, DuckDB, SciPy, statsmodels ---------------------------------------------
+@pytest.fixture
+def two(tmp_path):
+    a = tmp_path / "umsatz.csv"
+    b = tmp_path / "kunden.csv"
+    a.write_text("kunde,umsatz\nA,100\nB,250\nA,50\n", encoding="utf-8")
+    b.write_text("kunde,gruppe\nA,gold\nB,silber\n", encoding="utf-8")
+    return str(a), str(b)
+
+
+def run_two(two, code, **kw):
+    kw.setdefault("timeout_s", 60)
+    return run(two[0], code, extra_paths=(two[1],), names=("umsatz.csv", "kunden.csv"), **kw)
+
+
+def test_dfs_holds_every_file_by_name_and_df_is_the_first(two):
+    out = run_two(two, "result = [list(dfs), df.shape, dfs['kunden.csv'].shape]")
+    assert out["ok"] is True and "['umsatz.csv', 'kunden.csv'], (3, 2), (2, 2)" in out["output"]
+
+
+def test_duckdb_joins_the_loaded_tables(two):
+    out = run_two(
+        two,
+        "result = duckdb_sql('select b.gruppe, sum(a.umsatz) as s from t1 a join t2 b using (kunde) group by 1 order by 1')",
+    )
+    assert out["ok"] is True and "gold" in out["output"] and "150" in out["output"] and "250" in out["output"]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "select * from read_csv('/etc/passwd')",
+        "select * from glob('/*')",
+        "copy (select 1) to '/tmp/x.csv'",
+        "attach '/tmp/z.db'",
+        "install httpfs",
+        "load httpfs",
+        "set enable_external_access = true",
+        "set lock_configuration = false",
+        "select * from df",  # Python-Variablen sind keine Tabellen
+    ],
+)
+def test_duckdb_cannot_touch_files_extensions_or_its_own_configuration(two, query):
+    out = run_two(two, f"result = duckdb_sql({query!r})")
+    assert out["ok"] is False and "FEHLER" in out["error"]
+
+
+def test_duckdb_sql_needs_text_and_hides_its_connection(two):
+    assert run_two(two, "result = duckdb_sql(5)")["ok"] is False
+    assert sandbox.check_code("result = duckdb_sql.__closure__") is not None
+
+
+def test_scipy_and_statsmodels_are_ready_without_imports(two):
+    out = run_two(two, "result = round(float(stats.ttest_ind([1, 2, 3, 4], [2, 3, 4, 9]).pvalue), 3)")
+    assert out["ok"] is True and "0.28" in out["output"]
+    out = run_two(two, "result = sm.OLS(df['umsatz'], sm.add_constant(np.arange(3.0))).fit().params.round(1)")
+    assert out["ok"] is True and "const" in out["output"]
+    assert run(two[0], "import scipy")["ok"] is False  # Import bleibt gesperrt
+
+
+def test_extra_libraries_do_not_open_the_network_or_files(two):
+    out = run_two(two, "result = sm.datasets.get_rdataset('mtcars')")
+    assert out["ok"] is False
+    assert run_two(two, "result = stats.norm.rvs(size=3).shape")["ok"] is True
+
+
+def test_a_missing_extra_file_is_reported_by_name(tmp_path):
+    a = tmp_path / "a.csv"
+    a.write_text("x\n1\n", encoding="utf-8")
+    (tmp_path / "kaputt.txt").write_text("x", encoding="utf-8")
+    out = run(str(a), "result = 1", extra_paths=(str(tmp_path / "kaputt.txt"),), names=("a.csv", "kaputt.txt"))
+    assert out["ok"] is False and "kaputt.txt" in out["error"]
+
+
+def test_library_runtime_imports_work_but_the_code_cannot_import(csv):
+    # Timestamp.strftime importiert intern (Builtins der Sandbox)
+    out = run(csv, "result = (pd.Timestamp('2024-03-01') + pd.DateOffset(months=1)).strftime('%Y-%m')")
+    assert out["ok"] is True and "2024-04" in out["output"]
+    for code in ("__import__('os')", "import os", "result = getattr(df, '__class__')"):
+        assert run(csv, code)["ok"] is False
+
+
+def test_runtime_import_is_limited_to_a_whitelist():
+    from tool_worker import child
+
+    assert child._runtime_import("time").__name__ == "time"
+    for name in ("os", "subprocess", "socket", "ctypes"):
+        with pytest.raises(ImportError):
+            child._runtime_import(name)

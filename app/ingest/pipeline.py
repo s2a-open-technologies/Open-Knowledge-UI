@@ -49,6 +49,7 @@ from app.ingest.indexer import (
 
 # Custom imports
 from app.ingest.loaders import LOADERS
+from app.ingest.page_images import store_pages
 from app.ingest.tables import (
     column_hints_text,
     delete_tables,
@@ -147,7 +148,7 @@ def index_data_references(
     collection_name,
     data_dir,
     name_prefix: str = "",
-    knowledge_id: int | None = None,
+    knowledge_id: str | None = None,
 ) -> int:
     """Indexiert je einen schlanken Verweis-Chunk pro strukturierter Datei in
     ``data_dir`` (idempotent: alte Verweis-Punkte werden vorher entfernt).
@@ -301,6 +302,7 @@ class DocumentIngestion:
         if knowledge is None:  # Standalone ohne DB-Eintrag
             knowledge = {
                 "id": None,
+                "row_id": None,
                 "is_default": True,
                 "collection_name": DEFAULT_COLLECTION,
             }
@@ -528,7 +530,7 @@ class DocumentIngestion:
             get_db_service().add_document(
                 document_id=file_group_id,
                 filename=filename,
-                knowledge_id=self.knowledge.get("id"),
+                knowledge_id=self.knowledge.get("row_id"),
                 markdown_path=markdown_path,
                 parser_version=PARSER_VERSION,
                 uploaded_by=uploader,
@@ -693,7 +695,9 @@ class DocumentIngestion:
         upsert_points(self._get_client(), self.collection_name, points)
 
         if self.track_documents:
-            # 5. Datei verschieben (Dokumente -> Archiv)
+            # 5. Seitenbilder (verschluesselt in der DB), dann Datei verschieben bzw. verwerfen
+            if self.knowledge.get("row_id") is not None:
+                store_pages(self.knowledge, file_group_id, file_path)
             self._move_processed_file(file_path)
 
             self._register_document(file_group_id, filename, markdown_path, uploader)

@@ -235,7 +235,7 @@ def test_a_markdown_file_is_stored_split_by_headers_and_archived(db, qd, no_enri
     doc = docs[0]
     assert (
         doc.parser_version == indexer.PARSER_VERSION
-        and doc.knowledge_id == knowledge.get_knowledge(None)["id"]
+        and doc.knowledge_id == knowledge.get_knowledge(None)["row_id"]
     )
     md_file = Path(doc.markdown_path)
     assert md_file.name == f"{doc.document_id}.md" and md_file.parent == Path(
@@ -308,8 +308,8 @@ def test_other_knowledge_uses_its_own_markdown_folder(db, qd, no_enrichment):
     put_file("z.md", folder=str(paths.files_dir))
     with make_ingestion(qd, knowledge=kb) as ing:
         ing.ingest_documents()
-    doc = db.get_all_documents(knowledge_id=kb["id"])[0]
-    assert Path(doc.markdown_path).parent == Path(f"data/markdown/{kb['id']}")
+    doc = db.get_all_documents(knowledge_id=kb["row_id"])[0]
+    assert Path(doc.markdown_path).parent == Path(f"data/markdown/{kb['row_id']}")
     knowledge.delete_knowledge(kb["id"])
     assert not paths.markdown_dir.exists()  # wird mit dem Knowledge geloescht
 
@@ -430,16 +430,16 @@ def app(db):
 
 def stored_doc(db, kb, text="# Titel\n\nInhalt äöü.\n", file_group="fg-9"):
     path = indexer.save_markdown(
-        Path("data/markdown") / str(kb["id"]), file_group, text
+        Path("data/markdown") / str(kb["row_id"]), file_group, text
     )
     db.add_document(
         file_group,
         "bericht.pdf",
-        knowledge_id=kb["id"],
+        knowledge_id=kb["row_id"],
         markdown_path=str(path),
         parser_version=1,
     )
-    return db.get_all_documents(knowledge_id=kb["id"])[0], path
+    return db.get_all_documents(knowledge_id=kb["row_id"])[0], path
 
 
 def test_markdown_can_be_viewed_and_downloaded(app, db):
@@ -490,7 +490,7 @@ def test_markdown_respects_knowledge_access_and_role(app, db):
 
 def test_documents_without_markdown_say_so(app, db):
     kb = knowledge.get_knowledge(None)
-    db.add_document("old", "alt.pdf", knowledge_id=kb["id"])
+    db.add_document("old", "alt.pdf", knowledge_id=kb["row_id"])
     doc = db.get_all_documents()[0]
     res = client_for(app, {"id": 1}).get(f"/api/documents/{doc.id}/markdown")
     assert res.status_code == 404 and "Neu-Indexieren" in res.json()["error"]
@@ -503,7 +503,7 @@ def test_paths_outside_the_markdown_folder_are_never_served(app, db, tmp_path):
     kb = knowledge.get_knowledge(None)
     secret = tmp_path / "geheim.txt"
     secret.write_text("GEHEIM")
-    db.add_document("evil", "x.pdf", knowledge_id=kb["id"], markdown_path=str(secret))
+    db.add_document("evil", "x.pdf", knowledge_id=kb["row_id"], markdown_path=str(secret))
     doc = db.get_all_documents()[0]
     res = client_for(app, {"id": 1}).get(f"/api/documents/{doc.id}/markdown")
     assert res.status_code == 404 and "GEHEIM" not in res.text
@@ -523,7 +523,7 @@ def test_deleting_a_document_removes_its_markdown_file(app, db, monkeypatch):
 def test_document_list_flags_which_documents_have_markdown(app, db):
     kb = knowledge.get_knowledge(None)
     stored_doc(db, kb)
-    db.add_document("old", "alt.pdf", knowledge_id=kb["id"])
+    db.add_document("old", "alt.pdf", knowledge_id=kb["row_id"])
     flags = {
         d["filename"]: d["has_markdown"]
         for d in client_for(app, {"id": 1}).get("/api/documents").json()
@@ -932,3 +932,27 @@ def test_page_marks_replace_docling_page_breaks_only_when_consistent():
     wrong = apply_page_marks(md, [1, 2])
     assert "<!--p:" not in wrong and PAGE_BREAK not in wrong
     assert "<!--p:" not in apply_page_marks("Nur eine Seite", [1])
+
+
+def test_only_numeric_tables_are_cut_out():
+    import pandas as pd
+
+    from app.ingest.tables import is_numeric_table
+
+    numbers = pd.DataFrame({"Posten": ["a", "b"], "Betrag": ["1.234,56", "12 %"]})
+    words = pd.DataFrame({"Begriff": ["a", "b"], "Erklärung": ["Text", "Mehr Text"]})
+    labels_only = pd.DataFrame({"Jahr": ["2020", "2021"], "Name": ["x", "y"]})
+    assert is_numeric_table(numbers)
+    assert not is_numeric_table(words)
+    assert not is_numeric_table(labels_only)  # Zahlen nur in der Beschriftungsspalte
+
+
+def test_sink_skips_text_tables(tmp_path):
+    import pandas as pd
+
+    from app.ingest.tables import make_sink
+
+    paths = type("P", (), {"data_dir": tmp_path, "name_prefix": ""})()
+    sink = make_sink(paths, "doc", "ab12cd34-0000")
+    words = pd.DataFrame({"Begriff": ["a", "b"], "Erklärung": ["Text", "Mehr"]})
+    assert sink(words, 1) is None and not list(tmp_path.glob("*.csv"))

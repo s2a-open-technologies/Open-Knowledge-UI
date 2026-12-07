@@ -96,7 +96,12 @@ def check_code(code: str) -> str | None:
         ):
             bad = "__"  # verhindert "{0.__class__}".format(...)
         if bad:
-            return f"FEHLER: '{bad}' ist aus Sicherheitsgründen blockiert."
+            hint = (
+                " Es gibt keine import-Zeilen: pd, np, px, go, stats, sm und duckdb_sql sind schon geladen."
+                if bad == "import"
+                else ""
+            )
+            return f"FEHLER: '{bad}' ist aus Sicherheitsgründen blockiert.{hint}"
     return None
 
 
@@ -121,7 +126,14 @@ def _truncate(text: str, limit: int) -> str:
 
 
 def run_job(
-    path: str, code: str, *, timeout_s: float, memory_mb: int, max_output_chars: int
+    path: str,
+    code: str,
+    *,
+    timeout_s: float,
+    memory_mb: int,
+    max_output_chars: int,
+    extra_paths: tuple[str, ...] = (),
+    names: tuple[str, ...] = (),
 ) -> dict:
     blocked = check_code(code)
     if blocked:
@@ -129,6 +141,8 @@ def run_job(
     job = json.dumps(
         {
             "path": path,
+            "paths": [path, *extra_paths],
+            "names": list(names),
             "code": code,
             "memory_mb": memory_mb,
             "cpu_s": int(timeout_s) + 5,
@@ -142,6 +156,7 @@ def run_job(
             "OPENBLAS_NUM_THREADS": "1",
             "OMP_NUM_THREADS": "1",
             "MKL_NUM_THREADS": "1",
+            "MALLOC_ARENA_MAX": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
         }
         child = os.path.join(os.path.dirname(__file__), "child.py")
@@ -175,10 +190,13 @@ def run_job(
             "error": "FEHLER: Ausführung abgebrochen (Speicher- oder Rechenlimit erreicht).",
         }
     if data.get("ok"):
-        return {
+        done = {
             "ok": True,
             "output": _truncate(data.get("output", ""), max_output_chars),
         }
+        if data.get("figures"):
+            done["figures"] = data["figures"]
+        return done
     return {
         "ok": False,
         "error": _truncate(data.get("error", "FEHLER: unbekannt"), max_output_chars),

@@ -33,11 +33,18 @@ interface Hit {
   score: number;
 }
 
+interface EntryPage {
+  items: { table: string; column: string; value: string; count: number }[];
+  total: number;
+}
+
+const PAGE = 25;
+
 const keyOf = (t: string, c: string) => `${t}\u0000${c}`;
 
 // Wertverzeichnis: die verschiedenen Werte ausgewählter Textspalten, damit das Modell „Stühle“ zu
 // „Stuhl“, „Bürostuhl“ usw. findet. Gespeichert werden Werte mit Häufigkeit, keine Zeilen.
-export function SqlValuesCard({ knowledgeId }: { knowledgeId: number }) {
+export function SqlValuesCard({ knowledgeId }: { knowledgeId: string }) {
   const [info, setInfo] = useState<Overview | null>(null);
   const [rows, setRows] = useState<Suggestion[] | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -45,6 +52,11 @@ export function SqlValuesCard({ knowledgeId }: { knowledgeId: number }) {
   const [term, setTerm] = useState("");
   const [hits, setHits] = useState<Hit[] | null>(null);
   const timer = useRef<number | null>(null);
+  const [browse, setBrowse] = useState(false);
+  const [filter, setFilter] = useState("");
+  const [column, setColumn] = useState(""); // "tabelle\u0000spalte" oder leer = alle
+  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState<EntryPage | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -72,6 +84,24 @@ export function SqlValuesCard({ knowledgeId }: { knowledgeId: number }) {
       if (timer.current) window.clearTimeout(timer.current);
     };
   }, [info, load]);
+
+  const valueCount = info?.value_count ?? 0;
+  const builtAt = info?.built_at ?? null;
+  useEffect(() => {
+    if (!browse || valueCount === 0) return;
+    const [table, col] = column ? column.split("\u0000") : ["", ""];
+    const handle = window.setTimeout(() => {
+      const params = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
+      if (table) params.set("table", table);
+      if (col) params.set("column", col);
+      if (filter.trim()) params.set("q", filter.trim());
+      api
+        .get<EntryPage>(`/api/knowledge/${knowledgeId}/sql-values/entries?${params}`)
+        .then(setPage)
+        .catch((e) => toast.error(errorMessage(e)));
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [browse, knowledgeId, column, filter, offset, valueCount, builtAt]);
 
   if (!info) return null;
 
@@ -193,6 +223,83 @@ export function SqlValuesCard({ knowledgeId }: { knowledgeId: number }) {
 
         {info.value_count > 0 ? (
           <div className="space-y-2">
+            <Button size="sm" variant="secondary" onClick={() => setBrowse((b) => !b)}>
+              {browse ? "Einträge ausblenden" : "Einträge ansehen"}
+            </Button>
+            {browse ? (
+              <div className="space-y-2 rounded-lg border border-border-base p-3 text-sm">
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    className="h-9 rounded-md border border-border-base bg-surface px-2"
+                    value={column}
+                    onChange={(e) => {
+                      setColumn(e.target.value);
+                      setOffset(0);
+                    }}
+                    aria-label="Spalte"
+                  >
+                    <option value="">Alle Spalten</option>
+                    {Object.entries(info.columns).flatMap(([t, cs]) =>
+                      cs.map((c) => (
+                        <option key={keyOf(t, c)} value={keyOf(t, c)}>
+                          {t}.{c}
+                        </option>
+                      )),
+                    )}
+                  </select>
+                  <Input
+                    className="max-w-xs"
+                    value={filter}
+                    onChange={(e) => {
+                      setFilter(e.target.value);
+                      setOffset(0);
+                    }}
+                    placeholder="Filtern (Teil eines Werts)"
+                  />
+                </div>
+                {page ? (
+                  page.items.length === 0 ? (
+                    <p className="text-muted-foreground">Keine Einträge.</p>
+                  ) : (
+                    <table className="w-full text-left">
+                      <thead className="text-xs text-muted-foreground">
+                        <tr>
+                          <th className="py-1 pr-3 font-normal">Tabelle.Spalte</th>
+                          <th className="py-1 pr-3 font-normal">Wert</th>
+                          <th className="py-1 text-right font-normal">Häufigkeit</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {page.items.map((i) => (
+                          <tr key={`${i.table}.${i.column}.${i.value}`} className="border-t border-border-base">
+                            <td className="py-1 pr-3 text-muted-foreground">
+                              {i.table}.{i.column}
+                            </td>
+                            <td className="py-1 pr-3">{i.value}</td>
+                            <td className="py-1 text-right tabular-nums">{i.count}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )
+                ) : (
+                  <Loader2 className="size-4 animate-spin" />
+                )}
+                {page && page.total > 0 ? (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Button size="sm" variant="ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
+                      Zurück
+                    </Button>
+                    <span>
+                      {offset + 1}–{Math.min(offset + PAGE, page.total)} von {page.total}
+                    </span>
+                    <Button size="sm" variant="ghost" disabled={offset + PAGE >= page.total} onClick={() => setOffset(offset + PAGE)}>
+                      Weiter
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <div className="flex gap-2">
               <Input
                 value={term}

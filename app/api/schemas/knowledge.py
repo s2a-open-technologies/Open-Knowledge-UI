@@ -33,7 +33,7 @@ from app.api.schemas.common import Loose
 class KnowledgeOut(Loose):
     """Ein Knowledge-Bereich mit Zaehlungen; je nach Art zusaetzlich ``source_config`` (ohne Geheimnisse)."""
 
-    id: int
+    id: str
     name: str
     description: str = ""
     collection_name: str
@@ -79,7 +79,7 @@ class IndexPayload(BaseModel):
 
 
 class SourceTest(BaseModel):
-    knowledge_id: int | str | None = None
+    knowledge_id: str | None = None
     source: dict[str, Any] | None = None
 
 
@@ -118,6 +118,18 @@ class ValueHit(BaseModel):
     score: float
 
 
+class ValueEntry(BaseModel):
+    table: str
+    column: str
+    value: str
+    count: int
+
+
+class ValueEntries(BaseModel):
+    items: list[ValueEntry]
+    total: int
+
+
 class ValuesSearchResult(BaseModel):
     results: list[ValueHit]
 
@@ -125,5 +137,5 @@ class ValuesSearchResult(BaseModel):
 class ReindexStarted(BaseModel):
     success: bool = True
     started: bool
-    knowledge_ids: list[int] | None = None
+    knowledge_ids: list[str] | None = None
     message: str | None = None

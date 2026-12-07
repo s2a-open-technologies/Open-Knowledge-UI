@@ -274,6 +274,7 @@ def test_only_admins_manage_the_directory_and_only_for_sql_sources(app, db, shop
         lambda: ed.put(f"/api/knowledge/{kid}/sql-values", json={"columns": {}}),
         lambda: ed.post(f"/api/knowledge/{kid}/sql-values/build"),
         lambda: ed.post(f"/api/knowledge/{kid}/sql-values/search", json={"term": "x"}),
+        lambda: ed.get(f"/api/knowledge/{kid}/sql-values/entries"),
     ):
         assert call().status_code == 403
     plain = knowledge.create_knowledge("Doku")
@@ -490,3 +491,30 @@ def test_search_filters_by_the_current_config_even_if_rows_remain(app, db, shop)
         ).to_dict(),
     )  # Umgehung: ohne API/Prune
     assert search_values(app, kid, "Stuhl") == []
+
+
+def test_entries_can_be_browsed_filtered_and_paged(app, db, shop):
+    kid = make_source(app)
+    admin = client_for(app, ADMIN)
+    admin.put(
+        f"/api/knowledge/{kid}/sql-values",
+        json={"columns": {"items": ["name", "category"]}},
+    )
+    admin.post(f"/api/knowledge/{kid}/sql-values/build")
+    wait_built(app, kid)
+
+    url = f"/api/knowledge/{kid}/sql-values/entries"
+    everything = admin.get(url).json()
+    assert everything["total"] == 7 and len(everything["items"]) == 7
+    assert set(everything["items"][0]) == {"table", "column", "value", "count"}
+
+    only_name = admin.get(url, params={"column": "name"}).json()
+    assert only_name["total"] == 5 and {i["column"] for i in only_name["items"]} == {"name"}
+
+    found = admin.get(url, params={"q": "STUEHL"}).json()  # Umlaut-/Gross-Schreibung egal
+    assert found["total"] >= 1 and all("stuhl" in i["value"].lower() or "stühl" in i["value"].lower() for i in found["items"])
+
+    page1 = admin.get(url, params={"limit": 3}).json()
+    page2 = admin.get(url, params={"limit": 3, "offset": 3}).json()
+    assert page1["total"] == 7 and len(page1["items"]) == 3 and len(page2["items"]) == 3
+    assert admin.get(url, params={"limit": 0}).status_code == 422

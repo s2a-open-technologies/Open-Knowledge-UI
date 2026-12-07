@@ -22,7 +22,7 @@
   Hinweise, Compaction, PII-Maskierung des ganzen Kontexts, Bilder, Agent.
 * :func:`stream_chat` (async, im Event-Loop des Servers): liefert Event-Dicts
   (``token``, ``reasoning``, ``reasoning_done``, ``tool_start``, ``tool_end``, ``tool_result``,
-  ``source_list``, ``warning``, ``compaction``, ``done``, ``error``). Gespeichert wird nur bei ``done``.
+  ``source_list``, ``tool_figure``, ``warning``, ``compaction``, ``done``, ``error``). Gespeichert wird nur bei ``done``.
   Wird der Task abgebrochen (Stopp) oder scheitert der Lauf, wird nichts gespeichert und eine in
   diesem Request neu angelegte Session ohne Nachrichten und Anhaenge wieder geloescht.
 
@@ -54,7 +54,7 @@ from app.core import runtime
 from app.core.database_service import get_db_service
 from app.core.phase_logger import Phase, phase_logger
 from app.knowledge.index_doc import ensure_index
-from app.knowledge.service import knowledge_paths, list_knowledge
+from app.knowledge.service import is_remote, knowledge_paths, list_knowledge
 from app.llm.registry import ModelUnavailableError, get_agent, resolve_model
 from app.rag import model_settings
 from app.rag import sparse as sparse_lang
@@ -181,10 +181,10 @@ def _resolve_chat_model(user: dict, model_ref):
     """Modell des Requests (oder Standardmodell) mit seinen Werkzeugen.
 
     Liefert ``(resolved, tools, model_base, model_allows_extra)``. ``model_base`` ist das Knowledge,
-    das das Modell selbst mitbringt (vom Admin kuratiert): wer das Modell nutzen darf, darf es
-    durchsuchen. Sonst gelten die Rechte des Nutzers (``None``).
+    das das Modell selbst mitbringt (vom Admin kuratiert). Es gilt aber nur, soweit der Nutzer
+    darauf auch Leserecht hat: die Modell-Zuordnung ist keine Freigabe.
     """
-    model_base: set[int] | None = None
+    model_base: set[str] | None = None
     model_allows_extra = True
     try:
         resolved = resolve_model(model_ref)
@@ -229,15 +229,16 @@ def _select_knowledge(user, knowledge_ids, model_base, model_allows_extra):
     all_knowledge = list_knowledge()
     readable = accessible_knowledge_ids(user, "read")
     wanted = (
-        {int(i) for i in knowledge_ids if str(i).lstrip("-").isdigit()}
+        {str(i) for i in knowledge_ids if i not in (None, "")}
         if knowledge_ids is not None
         else None
     )
     if model_base is not None:
-        # Das Modell-Knowledge ist die Basis (wer das Modell nutzen darf, darf es durchsuchen, auch
-        # ohne eigene Freigabe). Dazu kommt, was der Nutzer selbst waehlt und lesen darf.
+        # Das Modell-Knowledge ist die Basis, aber nur soweit der Nutzer es lesen darf. Dazu kommt,
+        # was der Nutzer selbst waehlt und lesen darf.
+        base = model_base & readable
         extra = (wanted & readable) if (wanted is not None and model_allows_extra) else set()
-        allowed = model_base | extra
+        allowed = base | extra
         all_knowledge = [k for k in all_knowledge if k["id"] in allowed]
     else:
         all_knowledge = [k for k in all_knowledge if k["id"] in readable]
@@ -303,11 +304,15 @@ def _sql_hints(scope: RetrievalScope) -> str:
     if not scope.sql_sources:
         return ""
     from app.agent.toolworker import config as worker_config
+    from app.knowledge.service import get_knowledge
     from app.knowledge.sql import valueindex
 
     names = ", ".join(f"„{name}“" for _id, name, _cfg in scope.sql_sources)
     hints = "\n\n" + worker_config.sql_prompt().replace("{sources}", names)
-    if any(valueindex.has_values(kid) for kid, _name, _cfg in scope.sql_sources):
+    if any(
+        (k := get_knowledge(kid)) is not None and valueindex.has_values(k["row_id"])
+        for kid, _name, _cfg in scope.sql_sources
+    ):
         hints += "\n\n" + worker_config.values_hint()
     return hints
 
@@ -431,7 +436,9 @@ def _prepare(user, payload, user_message, sess, session_id, created) -> ChatCont
     # Ohne Wissen und ohne Anhaenge gibt es nichts zu durchsuchen: dann bekommt der Agent keine
     # Wissens-Werkzeuge und beantwortet/fasst nur aus dem Gespraech zusammen.
     has_knowledge = bool(scope.collections or scope.externals or scope.data_dirs or attached)
-    tools = select_tools(tools, has_knowledge, has_sql)
+    # Keine Websuche neben Datenbank-Quellen (SQL, externe Vektordatenbank), egal ob manuell gewaehlt oder am Modell
+    web_blocked = bool(sql_knowledge) or any(is_remote(k) for k in all_knowledge)
+    tools = select_tools(tools, has_knowledge, has_sql, web_blocked)
     if not has_knowledge and not has_sql:
         message_list[-1]["content"] += CONVERSATION_ONLY_HINT
     try:
@@ -467,9 +474,13 @@ class _StreamState:
         self.ctx = ctx
         self.scope, self.pii_session = ctx.scope, ctx.pii_session
         self.full_response = ""
-        self.full_reasoning = ""
+        # Denkphasen getrennt halten: jeder neue Modellaufruf beginnt einen eigenen Block.
+        self.reasoning_segments: list[str] = []
+        self.reasoning_active = False
+        self.pending_new_reasoning = False
         self.tool_calls: list[dict] = []
         self.sources_sent = 0
+        self.figures: list[dict] = []  # Diagramme dieser Antwort (Plotly-JSON), werden mitgespeichert
         # Live-Demaskierung der gestreamten Antwort und des Reasonings
         self.token_demasker = StreamDemasker(self.pii_session)
         self.reasoning_demasker = StreamDemasker(self.pii_session)
@@ -477,30 +488,56 @@ class _StreamState:
 
     def handle(self, event: dict):
         kind = event.get("event")
-        if kind == "on_chat_model_stream":
+        if kind == "on_chat_model_start":
+            yield from self._model_start()
+        elif kind == "on_chat_model_stream":
             yield from self._model_stream(event["data"]["chunk"])
         elif kind == "on_tool_start":
             yield from self._tool_start(event)
         elif kind == "on_tool_end":
             yield from self._tool_end(event)
 
+    def _close_reasoning(self):
+        """Aktuellen Denkblock beenden; ein spaeterer Text beginnt einen neuen Block."""
+        if not self.reasoning_active:
+            return
+        rest = self.reasoning_demasker.flush()
+        if rest and self.reasoning_segments:
+            self.reasoning_segments[-1] += rest
+            yield {"reasoning": rest}
+        self.reasoning_active = False
+        self.pending_new_reasoning = False
+
+    def _model_start(self):
+        yield from self._close_reasoning()
+
     def _model_stream(self, chunk):
         content = chunk.content
         reasoning = None
         if getattr(chunk, "additional_kwargs", None):
             reasoning = chunk.additional_kwargs.get("reasoning_content")
+        if reasoning:
+            if not self.reasoning_active:
+                self.reasoning_segments.append("")
+                self.reasoning_active = True
+                # Nur wenn bereits ein Block existiert, ist das wirklich ein neuer Block.
+                self.pending_new_reasoning = len(self.reasoning_segments) > 1
+            self.reasoning_segments[-1] += reasoning
+            out = self.reasoning_demasker.feed(reasoning)
+            if out:
+                event = {"reasoning": out}
+                if self.pending_new_reasoning:
+                    event["reasoning_new"] = True
+                    self.pending_new_reasoning = False
+                yield event
         if content:
             self.full_response += content
             out = self.token_demasker.feed(content)
             if out:
                 yield {"token": out}
-        if reasoning:
-            self.full_reasoning += reasoning
-            out = self.reasoning_demasker.feed(reasoning)
-            if out:
-                yield {"reasoning": out}
 
     def _tool_start(self, event: dict):
+        yield from self._close_reasoning()
         tool_name = event.get("name", "unknown")
         phase_logger.log_phase(Phase.TOOL_EXECUTION, f"Tool gestartet: {tool_name}")
         self.tool_calls.append(
@@ -513,6 +550,7 @@ class _StreamState:
         yield {"tool_start": tool_name}
 
     def _tool_end(self, event: dict):
+        yield from self._close_reasoning()
         scope = self.scope
         tool_name = event.get("name", "unknown")
         tool_output = event.get("data", {}).get("output", "")
@@ -524,6 +562,12 @@ class _StreamState:
             yield {"source_list": list(fresh)}
         while scope.warnings:
             yield {"warning": scope.warnings.pop(0)}
+        while scope.figures:
+            figure = scope.figures.pop(0)
+            if figure in self.figures:  # dasselbe Diagramm noch einmal erzeugt: nicht doppelt zeigen
+                continue
+            self.figures.append(figure)
+            yield {"tool_figure": figure}
         text = _tool_text(tool_output)[:MAX_TOOL_CHARS]
         shown_input = ""
         for tc in self.tool_calls:
@@ -548,6 +592,8 @@ class _StreamState:
         # Signal an Frontend: Thinking abgeschlossen (zum Zuklappen des offenen Blocks).
         rest = self.reasoning_demasker.flush()
         if rest:
+            if self.reasoning_segments:
+                self.reasoning_segments[-1] += rest
             yield {"reasoning": rest}
         yield {"reasoning_done": True}
         rest = self.token_demasker.flush()
@@ -573,7 +619,12 @@ async def stream_chat(ctx: ChatContext):
         for out in state.finish():
             yield out
         await asyncio.to_thread(
-            _save, ctx, state.full_response, state.full_reasoning, state.tool_calls
+            _save,
+            ctx,
+            state.full_response,
+            state.reasoning_segments,
+            state.tool_calls,
+            state.figures,
         )
         finished = True
         yield {"done": True, "session_id": ctx.session_id}
@@ -597,7 +648,13 @@ async def stream_chat(ctx: ChatContext):
                 logger.warning(f"Leere Session konnte nicht entfernt werden: {e}")
 
 
-def _save(ctx: ChatContext, full_response: str, full_reasoning: str, tool_calls: list) -> None:
+def _save(
+    ctx: ChatContext,
+    full_response: str,
+    reasoning_segments: list[str],
+    tool_calls: list,
+    figures: list | None = None,
+) -> None:
     """Frage und Antwort speichern (nur nach ``done``); die Antwort demaskiert, Werkzeuge maskiert."""
     pii_session = ctx.pii_session
     unmasking = bool(ctx.pii_filter) and bool(pii_session.pairs())
@@ -614,17 +671,28 @@ def _save(ctx: ChatContext, full_response: str, full_reasoning: str, tool_calls:
     # Reasoning als <think>-Tags vor die Antwort speichern, damit der Denk-Block beim Neuladen
     # der History wieder als ausklappbarer Block erscheint.
     saved = demasked_response
-    if full_reasoning:
-        reasoning_text = full_reasoning.strip()
+    blocks = []
+    for segment in reasoning_segments:
+        reasoning_text = segment.strip()
+        if not reasoning_text:
+            continue
         if unmasking:
             try:
                 reasoning_text = pii_session.unmask(reasoning_text)
             except Exception as e:
                 logger.warning(f"PII-Demaskierung (Reasoning) fehlgeschlagen: {e}")
-        saved = f"<think>{reasoning_text}</think>\n" + demasked_response
+        blocks.append(f"<think>{reasoning_text}</think>")
+    if blocks:
+        saved = "\n".join(blocks) + "\n" + demasked_response
     saved += tools_block(tool_calls)  # Werkzeug-Aufrufe (maskiert) fuer den Verlauf
     if ctx.scope.sources:  # Quellen mit Score fuer die Anzeige im Verlauf
         saved += (
             "\n\n<sources>" + json.dumps(ctx.scope.sources, ensure_ascii=False) + "</sources>"
+        )
+    if figures:  # ganz am Ende: Diagramme fuer die Anzeige im Verlauf (das Modell sieht sie nicht)
+        saved += (
+            "\n\n<figures>"
+            + json.dumps(figures, ensure_ascii=False).replace("</", "<\\/")
+            + "</figures>"
         )
     db.save_message(ctx.session_id, "assistant", saved)

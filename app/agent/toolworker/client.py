@@ -18,6 +18,7 @@
 
 """HTTP-Client zum Tool-Worker. Meldet Ausfaelle ohne interne Adressen."""
 
+import base64
 import threading
 
 import requests
@@ -69,6 +70,8 @@ class ToolWorkerClient:
         timeout_s: float,
         memory_mb: int,
         max_output_chars: int,
+        extra_files: list[str] | None = None,
+        figures_out: list | None = None,
     ) -> str:
         status, body = self._call(
             "POST",
@@ -76,6 +79,7 @@ class ToolWorkerClient:
             {
                 "file": file,
                 "code": code,
+                **({"extra_files": extra_files} if extra_files else {}),
                 "limits": {
                     "timeout_s": timeout_s,
                     "memory_mb": memory_mb,
@@ -92,6 +96,8 @@ class ToolWorkerClient:
             return f"FEHLER: Datei '{file}' ist für die Auswertung nicht verfügbar."
         if status != 200 or not isinstance(body, dict):
             raise ToolWorkerUnavailable("Der Tool-Worker meldet einen Fehler.")
+        if body.get("ok") and figures_out is not None and isinstance(body.get("figures"), list):
+            figures_out.extend(f for f in body["figures"] if isinstance(f, dict))
         return (
             body.get("output")
             if body.get("ok")
@@ -107,6 +113,26 @@ class ToolWorkerClient:
         if status != 200 or not isinstance(body, dict):
             raise ToolWorkerUnavailable("Der SQL-Dienst ist nicht verfügbar.")
         return body
+
+    def office_to_pdf(self, data: bytes, suffix: str, timeout_s: float = 120) -> bytes:
+        """Word/ODT als PDF (LibreOffice im Worker). Raises ``ToolWorkerUnavailable``, wenn das nicht klappt."""
+        status, body = self._call(
+            "POST",
+            "/v1/office/to-pdf",
+            {"suffix": suffix, "data": base64.b64encode(data).decode("ascii")},
+            timeout_s + NETWORK_MARGIN_S,
+        )
+        if status == 401:
+            raise ToolWorkerUnavailable(
+                "Der Tool-Worker lehnt die Zugangsdaten ab (TOOL_WORKER_TOKEN prüfen)."
+            )
+        if status != 200 or not isinstance(body, dict) or not body.get("ok"):
+            message = body.get("error") if isinstance(body, dict) else None
+            raise ToolWorkerUnavailable(str(message or "Umwandlung im Tool-Worker nicht möglich."))
+        try:
+            return base64.b64decode(body["pdf"], validate=True)
+        except (KeyError, ValueError, TypeError):
+            raise ToolWorkerUnavailable("Ungültige Antwort des Tool-Workers.") from None
 
     def ping(self) -> dict:
         try:

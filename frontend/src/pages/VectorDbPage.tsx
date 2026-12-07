@@ -110,7 +110,7 @@ export function VectorDbPage() {
     try {
       await api.post("/api/vectordb/batch-delete", {
         filename: batchDelete,
-        knowledge_id: kb ? Number(kb) : undefined,
+        knowledge_id: kb || undefined,
       });
       toast.success("Dokumente gelöscht");
       updateParams({ filename: null });

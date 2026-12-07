@@ -21,10 +21,10 @@
 import json
 from logging import getLogger
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
-from app.api.common import abort_if_reindexing, as_int, require_knowledge
+from app.api.common import abort_if_reindexing, require_knowledge
 from app.api.errors import ApiError, fail, internal_error
 from app.api.schemas.common import Loose, Success
 from app.api.schemas.knowledge import (
@@ -39,6 +39,7 @@ from app.api.schemas.knowledge import (
     ValuesColumns,
     ValuesOverview,
     ValuesSearch,
+    ValueEntries,
     ValuesSearchResult,
 )
 from app.auth.access import (
@@ -83,7 +84,7 @@ logger = getLogger(__name__)
 
 def _knowledge_with_counts(knowledge: dict, user: dict) -> dict:
     """Ergaenzt Dokumentanzahl, Chunk-Anzahl (best-effort) und ``can_write``."""
-    docs = get_db_service().get_all_documents(knowledge_id=knowledge["id"])
+    docs = get_db_service().get_all_documents(knowledge_id=knowledge["row_id"])
     entry = {
         **knowledge,
         "document_count": len(docs),
@@ -92,6 +93,7 @@ def _knowledge_with_counts(knowledge: dict, user: dict) -> dict:
         # Index passt nicht zur aktuellen Modell-/Zerlege-Konfiguration (Neu indexieren)
         "stale": model_settings.is_stale(knowledge),
     }
+    entry.pop("row_id", None)  # interne Zeilen-ID nicht nach aussen geben
     if is_sql(knowledge):
         entry["source_config"] = sqlcfg.parse_config(knowledge.get("source_config")).public()
         return entry
@@ -172,15 +174,15 @@ def _index_payload(knowledge: dict) -> dict:
     }
 
 
-@router.get("/knowledge/{knowledge_id:int}/index", response_model=IndexPayload)
-def knowledge_index(knowledge_id: int, user: CurrentUser):
+@router.get("/knowledge/{knowledge_id}/index", response_model=IndexPayload)
+def knowledge_index(knowledge_id: str, user: CurrentUser):
     """Das Inhaltsverzeichnis, das das Modell zur Orientierung bekommt (lesen genuegt)."""
     knowledge = require_knowledge(knowledge_id, user, "read")
     return _index_payload(knowledge)
 
 
-@router.post("/knowledge/{knowledge_id:int}/index/refresh", response_model=IndexPayload)
-def knowledge_index_refresh(knowledge_id: int, user: CurrentUser):
+@router.post("/knowledge/{knowledge_id}/index/refresh", response_model=IndexPayload)
+def knowledge_index_refresh(knowledge_id: str, user: CurrentUser):
     """Erzeugt das Inhaltsverzeichnis neu (Schreibrecht)."""
     knowledge = require_knowledge(knowledge_id, user, "write")
     if is_remote(knowledge):
@@ -189,8 +191,8 @@ def knowledge_index_refresh(knowledge_id: int, user: CurrentUser):
     return _index_payload(knowledge)
 
 
-@router.get("/knowledge/{knowledge_id:int}", response_model=KnowledgeOut)
-def knowledge_detail(knowledge_id: int, user: CurrentUser):
+@router.get("/knowledge/{knowledge_id}", response_model=KnowledgeOut)
+def knowledge_detail(knowledge_id: str, user: CurrentUser):
     knowledge = require_knowledge(knowledge_id, user, "read")
     return _knowledge_with_counts(knowledge, user)
 
@@ -295,8 +297,8 @@ def _create_sql(name: str, body: KnowledgeCreate, user: dict):
 def knowledge_sql_test(_user: SqlSourceAdmin, body: SourceTest | None = None):
     """Verbindungsprobe: Version, Tabellen mit Spalten, Warnung bei Schreibrechten (nichts wird gespeichert)."""
     body = body or SourceTest()
-    kid = as_int(body.knowledge_id)
-    stored = get_knowledge(kid) if kid is not None else None
+    kid = str(body.knowledge_id).strip() if body.knowledge_id not in (None, "") else ""
+    stored = get_knowledge(kid) if kid else None
     try:
         cfg = _sql_source_from(body.model_dump(), stored if is_sql(stored) else None)
         facts = _sql_probe(cfg)
@@ -305,7 +307,7 @@ def knowledge_sql_test(_user: SqlSourceAdmin, body: SourceTest | None = None):
     return {"success": True, **facts}
 
 
-def _sql_knowledge_or_404(knowledge_id: int):
+def _sql_knowledge_or_404(knowledge_id: str):
     k = get_knowledge(knowledge_id)
     if not is_sql(k):
         raise fail("SQL-Quelle nicht gefunden", 404)
@@ -319,20 +321,20 @@ def _values_overview(k: dict) -> dict:
     cfg = sqlcfg.parse_config(k["source_config"])
     max_distinct, max_results = worker_config.values_settings()
     return {
-        **valueindex.status(k["id"]),
+        **valueindex.status(k["row_id"]),
         "columns": {t: list(c) for t, c in cfg.value_columns.items()},
         "max_distinct": max_distinct,
         "max_results": max_results,
     }
 
 
-@router.get("/knowledge/{knowledge_id:int}/sql-values", response_model=ValuesOverview)
-def sql_values_overview(knowledge_id: int, _user: SqlSourceAdmin):
+@router.get("/knowledge/{knowledge_id}/sql-values", response_model=ValuesOverview)
+def sql_values_overview(knowledge_id: str, _user: SqlSourceAdmin):
     return _values_overview(_sql_knowledge_or_404(knowledge_id))
 
 
-@router.post("/knowledge/{knowledge_id:int}/sql-values/suggest", response_model=Loose)
-def sql_values_suggest(knowledge_id: int, _user: SqlSourceAdmin):
+@router.post("/knowledge/{knowledge_id}/sql-values/suggest", response_model=Loose)
+def sql_values_suggest(knowledge_id: str, _user: SqlSourceAdmin):
     """Textspalten mit Vorschlag (aufnehmen oder nicht, mit Begruendung). Liest nur Zaehlungen aus der Quelle."""
     from app.knowledge.sql import valueindex
 
@@ -343,8 +345,8 @@ def sql_values_suggest(knowledge_id: int, _user: SqlSourceAdmin):
         raise fail(str(e), 502)
 
 
-@router.put("/knowledge/{knowledge_id:int}/sql-values", response_model=ValuesOverview)
-def sql_values_save(knowledge_id: int, _user: SqlSourceAdmin, body: ValuesColumns | None = None):
+@router.put("/knowledge/{knowledge_id}/sql-values", response_model=ValuesOverview)
+def sql_values_save(knowledge_id: str, _user: SqlSourceAdmin, body: ValuesColumns | None = None):
     """Speichert die Spaltenauswahl (``{"columns": {"tabelle": ["spalte", ...]}}``); gebaut wird separat."""
     k = _sql_knowledge_or_404(knowledge_id)
     cfg = sqlcfg.parse_config(k["source_config"])
@@ -367,26 +369,26 @@ def sql_values_save(knowledge_id: int, _user: SqlSourceAdmin, body: ValuesColumn
     return _values_overview(get_knowledge(knowledge_id))
 
 
-@router.post("/knowledge/{knowledge_id:int}/sql-values/build", response_model=Loose, status_code=202)
-def sql_values_build(knowledge_id: int, _user: SqlSourceAdmin):
+@router.post("/knowledge/{knowledge_id}/sql-values/build", response_model=Loose, status_code=202)
+def sql_values_build(knowledge_id: str, _user: SqlSourceAdmin):
     from app.knowledge.sql import valueindex
 
     k = _sql_knowledge_or_404(knowledge_id)
     if not sqlcfg.parse_config(k["source_config"]).value_columns:
         raise fail("Erst Spalten auswählen und speichern", 400)
-    if not valueindex.start_build(knowledge_id, k["source_config"]):
+    if not valueindex.start_build(k["row_id"], k["source_config"]):
         raise fail("Der Aufbau läuft bereits", 409)
-    return {"success": True, **valueindex.status(knowledge_id)}
+    return {"success": True, **valueindex.status(k["row_id"])}
 
 
-@router.post("/knowledge/{knowledge_id:int}/sql-values/search", response_model=ValuesSearchResult)
-def sql_values_search(knowledge_id: int, _user: SqlSourceAdmin, body: ValuesSearch | None = None):
+@router.post("/knowledge/{knowledge_id}/sql-values/search", response_model=ValuesSearchResult)
+def sql_values_search(knowledge_id: str, _user: SqlSourceAdmin, body: ValuesSearch | None = None):
     """Probe: welche Werte findet die Suche zu einem Begriff (wie das Modell sie sieht)."""
     from app.knowledge.sql import valueindex
 
-    _sql_knowledge_or_404(knowledge_id)
+    k = _sql_knowledge_or_404(knowledge_id)
     term = str((body.term if body else None) or "")
-    hits = valueindex.search(knowledge_id, term)
+    hits = valueindex.search(k["row_id"], term)
     return {
         "results": [
             {
@@ -401,10 +403,34 @@ def sql_values_search(knowledge_id: int, _user: SqlSourceAdmin, body: ValuesSear
     }
 
 
+@router.get("/knowledge/{knowledge_id}/sql-values/entries", response_model=ValueEntries)
+def sql_values_entries(
+    knowledge_id: str,
+    _user: SqlSourceAdmin,
+    table: str | None = None,
+    column: str | None = None,
+    q: str | None = None,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """Eintraege des Wertverzeichnisses zum Durchblaettern (Filter: Tabelle, Spalte, Textteil)."""
+    from app.knowledge.sql import valueindex
+
+    k = _sql_knowledge_or_404(knowledge_id)
+    items, total = valueindex.list_entries(k["row_id"], table, column, q, limit, offset)
+    return {
+        "items": [
+            {"table": e["table"], "column": e["column"], "value": e["value"], "count": e["count"]}
+            for e in items
+        ],
+        "total": total,
+    }
+
+
 def _with_stored_key(cfg, knowledge_id) -> object:
     """Leeres Key-Feld: gespeicherten Key nehmen, aber nie fuer eine andere Adresse."""
-    kid = as_int(knowledge_id) if knowledge_id not in (None, "", 0) else None
-    if kid is None:
+    kid = str(knowledge_id).strip() if knowledge_id not in (None, "") else ""
+    if not kid:
         return cfg
     stored = get_knowledge(kid)
     if is_external(stored) and not cfg.api_key:
@@ -467,8 +493,8 @@ def knowledge_external_filter_test(_user: ExternalSourceAdmin, body: FilterTest 
     }
 
 
-@router.patch("/knowledge/{knowledge_id:int}", response_model=KnowledgeOut)
-def knowledge_update(knowledge_id: int, user: CurrentUser, body: KnowledgeUpdate | None = None):
+@router.patch("/knowledge/{knowledge_id}", response_model=KnowledgeOut)
+def knowledge_update(knowledge_id: str, user: CurrentUser, body: KnowledgeUpdate | None = None):
     current = require_knowledge(knowledge_id, user, "write")
     abort_if_reindexing(knowledge_id)
     data = body.model_dump(exclude_unset=True) if body else {}
@@ -496,7 +522,7 @@ def knowledge_update(knowledge_id: int, user: CurrentUser, body: KnowledgeUpdate
         update_sql_source(knowledge_id, cfg.to_dict())
         from app.knowledge.sql import valueindex
 
-        valueindex.prune(knowledge_id, cfg.to_dict())  # bereits gespeicherte Werte gesperrter Spalten entfernen
+        valueindex.prune(current["row_id"], cfg.to_dict())  # bereits gespeicherte Werte gesperrter Spalten entfernen
     knowledge = update_knowledge(knowledge_id, data.get("name"), data.get("description"))
     if not knowledge:
         raise fail("Knowledge nicht gefunden", 404)
@@ -505,8 +531,8 @@ def knowledge_update(knowledge_id: int, user: CurrentUser, body: KnowledgeUpdate
     return _knowledge_with_counts(knowledge, user)
 
 
-@router.delete("/knowledge/{knowledge_id:int}", response_model=Success)
-def knowledge_delete(knowledge_id: int, user: CurrentUser):
+@router.delete("/knowledge/{knowledge_id}", response_model=Success)
+def knowledge_delete(knowledge_id: str, user: CurrentUser):
     require_knowledge(knowledge_id, user, "write")
     status = runtime.state.ingestion_status
     if status["is_ingesting"] and status.get("knowledge_id") == knowledge_id:
@@ -533,12 +559,12 @@ def knowledge_delete(knowledge_id: int, user: CurrentUser):
 
 
 @router.post(
-    "/knowledge/{knowledge_id:int}/reindex",
+    "/knowledge/{knowledge_id}/reindex",
     response_model=ReindexStarted,
     response_model_exclude_none=True,
     status_code=202,
 )
-def knowledge_reindex(knowledge_id: int, user: CurrentUser):
+def knowledge_reindex(knowledge_id: str, user: CurrentUser):
     if is_remote(require_knowledge(knowledge_id, user, "write")):
         raise fail("Diese Quelle ist schreibgeschützt", 409)
     return _start_reindex([knowledge_id])
@@ -557,7 +583,7 @@ def reindex_status(_user: CurrentUser):
     return reindex.status()
 
 
-def _start_reindex(ids: list[int]) -> dict:
+def _start_reindex(ids: list[str]) -> dict:
     client = runtime.state.client
     sparse = runtime.state.sparse_embeddings
     if not client or not sparse:

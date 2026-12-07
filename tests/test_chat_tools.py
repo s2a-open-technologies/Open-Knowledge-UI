@@ -101,3 +101,8 @@ def test_write_summary_description_does_not_force_a_document_search():
         "Gespräch ODER" in WRITE_SUMMARY_DESCRIPTION
         and "Meine Ablagen" in WRITE_SUMMARY_DESCRIPTION
     )
+
+
+def test_prompt_lets_the_model_chart_by_itself_without_asking():
+    assert "**Diagramme**" in DocumentAgent.SYSTEM_PROMPT
+    assert "nie danach fragen" in DocumentAgent.SYSTEM_PROMPT

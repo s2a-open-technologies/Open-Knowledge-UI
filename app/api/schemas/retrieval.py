@@ -64,7 +64,7 @@ class ProfileAssigned(BaseModel):
 
 class RetrievalTestRequest(BaseModel):
     question: str | None = None
-    knowledge_ids: list[int] | None = None
+    knowledge_ids: list[str] | None = None
     profile_id: int | None = None
     config: dict[str, Any] | None = None
     model: str | None = None
@@ -79,7 +79,7 @@ class TestDocument(BaseModel):
 
 
 class TestResult(BaseModel):
-    knowledge_id: int
+    knowledge_id: str
     knowledge: str
     profile_id: int | None = None
     documents: list[TestDocument]

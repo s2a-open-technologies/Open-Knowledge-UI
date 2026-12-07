@@ -162,13 +162,20 @@ def test_anonymous_is_rejected_everywhere(app):
 
 
 def test_normal_user_sees_models_without_prompts_or_config(app, db, monkeypatch):
+    from app.knowledge import service as knowledge
     from app.llm import connections as store
     from app.llm import registry
 
     conn = store.create_connection("C", "http://x/v1", "k")
     ref = store.make_base_ref(conn["id"], "m")
+    default_knowledge_id = knowledge.get_knowledge(None)["id"]
     store.save_model_config(
-        ref, {"system_prompt": "GEHEIM", "knowledge_ids": [1], "visible": True}
+        ref,
+        {
+            "system_prompt": "GEHEIM",
+            "knowledge_ids": [default_knowledge_id],
+            "visible": True,
+        },
     )
     store.save_model_config(
         store.make_base_ref(conn["id"], "hidden"), {"visible": False}
@@ -189,7 +196,7 @@ def test_normal_user_sees_models_without_prompts_or_config(app, db, monkeypatch)
     assert "hidden" not in mine  # versteckte Modelle bleiben verborgen
     # Modell-Knowledge ist die Basis; eigene Auswahl bleibt erlaubt (Standard), die Basis wird mitgeliefert
     assert mine["m"]["knowledge_locked"] is False
-    assert [k["id"] for k in mine["m"]["knowledge_base"]] == [1]
+    assert [k["id"] for k in mine["m"]["knowledge_base"]] == [default_knowledge_id]
     store.save_model_config(ref, {"allow_extra_knowledge": False})
     locked = {
         m["model_id"]: m

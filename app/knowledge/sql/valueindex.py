@@ -313,6 +313,30 @@ def entries(knowledge_id: int) -> list[dict]:
     return rows
 
 
+def list_entries(
+    knowledge_id: int,
+    table: str | None = None,
+    column: str | None = None,
+    query: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[dict], int]:
+    """Eintraege zum Durchblaettern: ``(Seite, Gesamtzahl)``, sortiert nach Tabelle, Spalte, Haeufigkeit, Wert.
+
+    ``query`` filtert als Teilstring auf der Vergleichsform (Gross-/Kleinschreibung und Umlaute egal).
+    """
+    qk = text.key(query or "")
+    rows = [
+        e
+        for e in entries(knowledge_id)
+        if (not table or e["table"] == table)
+        and (not column or e["column"] == column)
+        and (not qk or qk in e["key"])
+    ]
+    rows.sort(key=lambda e: (e["table"], e["column"], -e["count"], e["value"]))
+    return rows[offset : offset + limit], len(rows)
+
+
 def has_values(knowledge_id: int) -> bool:
     return status(knowledge_id)["value_count"] > 0
 

@@ -234,3 +234,19 @@ def test_tei_and_infinity_connections_do_not_appear_as_chat_models(db, monkeypat
     ids = {m["connection_id"] for m in models["models"]}
     assert llm["id"] in ids and tei["id"] not in ids
     assert models["errors"] == []  # die TEI-Connection wurde nicht einmal abgefragt
+
+
+def test_creating_a_connection_loads_the_model_context(client, monkeypatch):
+    class Resp:
+        status_code = 200
+
+        def json(self):
+            return {"data": [{"id": "qwen", "max_model_len": 65536}]}
+
+    monkeypatch.setattr(registry, "reject_link_local", lambda *a, **k: None)
+    monkeypatch.setattr(registry.requests, "get", lambda *a, **k: Resp())
+    registry.clear_caches()
+    made = client.post("/api/connections", json={"name": "V", "base_url": "http://v.lan/v1"})
+    assert made.status_code == 201
+    cfg = store.get_model_config(store.make_base_ref(made.json()["id"], "qwen"))
+    assert cfg["params"] == {"num_ctx": 65536}

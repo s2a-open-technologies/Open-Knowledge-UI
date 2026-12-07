@@ -407,7 +407,9 @@ def _apply(m: ModelConfig, data: dict) -> None:
         m.allow_extra_knowledge = bool(data["allow_extra_knowledge"])
     if "knowledge_ids" in data:
         ids = data["knowledge_ids"]
-        m.knowledge_ids = json.dumps(sorted({int(i) for i in ids})) if ids else None
+        m.knowledge_ids = (
+            json.dumps(sorted({str(i) for i in ids})) if ids else None
+        )
 
 
 def _reset_field(m: ModelConfig, field: str) -> None:
@@ -585,11 +587,13 @@ def delete_model_config(ref: str) -> bool:
     return bool(deleted)
 
 
-def remove_knowledge_from_models(knowledge_id: int) -> None:
+def remove_knowledge_from_models(knowledge_id: str) -> None:
     """Entfernt ein geloeschtes Knowledge aus allen Modell-Konfigurationen."""
     with get_db_service().session_scope() as db:
         for m in db.query(ModelConfig).filter(ModelConfig.knowledge_ids.isnot(None)):
-            ids = [i for i in json.loads(m.knowledge_ids) if i != knowledge_id]
+            ids = [
+                i for i in json.loads(m.knowledge_ids) if str(i) != str(knowledge_id)
+            ]
             m.knowledge_ids = json.dumps(ids) if ids else None
         db.commit()
 

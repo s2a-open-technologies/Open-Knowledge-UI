@@ -26,6 +26,13 @@ Die Methode wurde gemessen (57 Werte, 19 Anfragen; Praezision/Recall): exakt nor
 Stemmer 1.00/0.52, Trigramme 1.00/0.57, Stamm als Teilstring 0.98/0.98, Kombination Stemmer + Teilstring +
 Trigramme 0.98/1.00, dichte Einbettung (MiniLM) 0.12-0.53/0.62-0.75, Kombination mit Einbettung 0.37-0.53.
 Einbettungen bringen hier Rauschen; darum rein lexikalisch.
+
+Zweite Messung an echten Katalogwerten (344 Werte aus zwei Krankenhaus-Datenbanken: Diagnosen, Medikamente,
+Prozeduren, Abteilungen, Orte; bge-m3 in Qdrant): Einbettung als Rueckfall bei leerem Ergebnis bringt bei
+Tippfehlern Recall 0.87 -> 0.94, bei Bedeutungsanfragen aber nur Praezision 0.15 / Recall 0.32 (Aspirin ->
+Amoxicillin, Schlaganfall -> Epilepsie); zusaetzlich zur Lexik sinkt die Praezision auf 0.37-0.69. Darum bleibt
+es lexikalisch. Ziffern zaehlen streng (``Stufe 3`` findet nicht ``Stufe 4``), sonst liegt die Praezision bei
+Schreibweisen bei 0.75.
 """
 
 import re
@@ -70,6 +77,10 @@ def dice(a: set[str], b: set[str]) -> float:
     return 2 * len(a & b) / (len(a) + len(b)) if a and b else 0.0
 
 
+def digits(text_key: str) -> tuple[str, ...]:
+    return tuple(re.findall(r"\d+", text_key))
+
+
 def entry(table: str, column: str, value: str, count: int) -> dict:
     return {
         "table": table,
@@ -108,6 +119,8 @@ def rank(
         elif len(ts) >= MIN_STEM_FOR_SUBSTRING and ts in e["key"]:
             score = 0.7
         else:
+            if digits(tk) != digits(e["key"]):  # "Stufe 3" ist nicht "Stufe 4"
+                continue
             if tg is None:
                 tg = grams(tk)
             d = dice(tg, grams(e["key"]))

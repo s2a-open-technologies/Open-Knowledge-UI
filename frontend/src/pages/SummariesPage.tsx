@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Download, FileText, Pencil, Trash2 } from "lucide-react";
+import { Eye, FileText, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { SummaryDownloadMenu } from "@/components/SummaryDownloadMenu";
+import { SummaryViewDialog } from "@/components/SummaryViewDialog";
 import { api, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { SummaryFile } from "@/lib/types";
@@ -13,6 +15,7 @@ export function SummariesPage() {
   const [summaries, setSummaries] = useState<SummaryFile[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<SummaryFile | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
 
   const load = () =>
     api
@@ -61,63 +64,52 @@ export function SummariesPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {summaries.map((s) => (
-            <Card key={s.filename} className="p-5">
-              <div className="mb-4 flex items-start gap-3">
-                <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-surface-muted">
-                  <FileText className="size-6 text-muted-foreground" />
-                </div>
+        <Card>
+          <CardContent className="p-0">
+            {summaries.map((s) => (
+              <div
+                key={s.filename}
+                className="flex items-center gap-3 border-b border-border-base px-4 py-2.5 transition-colors last:border-0 hover:bg-hover/40"
+              >
+                <FileText className="size-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
-                  <h3 className="truncate font-semibold">{s.filename}</h3>
-                  <p className="text-sm text-muted-foreground">
+                  <p className="truncate text-sm font-medium">{s.filename}</p>
+                  <p className="text-xs text-muted-foreground">
                     {s.size_human} • {formatDate(s.created_at)}
                   </p>
                 </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" size="sm" asChild>
-                  <Link
-                    to={`/summaries/${encodeURIComponent(s.filename)}`}
-                  >
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Ansehen"
+                  aria-label="Ansehen"
+                  onClick={() => setViewing(s.filename)}
+                >
+                  <Eye className="size-4" />
+                </Button>
+                <Button variant="ghost" size="icon-sm" title="Bearbeiten" aria-label="Bearbeiten" asChild>
+                  <Link to={`/summaries/${encodeURIComponent(s.filename)}`}>
                     <Pencil className="size-4" />
-                    Bearbeiten
                   </Link>
                 </Button>
-                <Button variant="secondary" size="sm" asChild>
-                  <a
-                    href={`/api/summaries/${encodeURIComponent(s.filename)}/download-md`}
-                  >
-                    <Download className="size-4" />
-                    MD
-                  </a>
-                </Button>
+                <SummaryDownloadMenu filename={s.filename} iconOnly />
                 <Button
-                  size="sm"
-                  className="bg-emerald-600 text-white hover:bg-emerald-700"
-                  asChild
-                >
-                  <a
-                    href={`/api/summaries/${encodeURIComponent(s.filename)}/download-docx`}
-                  >
-                    <Download className="size-4" />
-                    DOCX
-                  </a>
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Löschen"
+                  aria-label="Löschen"
+                  className="text-destructive hover:text-destructive"
                   onClick={() => setDeleteTarget(s)}
                 >
                   <Trash2 className="size-4" />
-                  Löschen
                 </Button>
               </div>
-            </Card>
-          ))}
-        </div>
+            ))}
+          </CardContent>
+        </Card>
       )}
 
+      <SummaryViewDialog filename={viewing} onOpenChange={(o) => !o && setViewing(null)} />
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(o) => !o && setDeleteTarget(null)}

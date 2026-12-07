@@ -36,7 +36,7 @@ def add_doc(db, kb, name, markdown, fg="0123456789abcdef", **kw):
         knowledge.knowledge_paths(kb).markdown_dir, fg, markdown
     )
     db.add_document(
-        fg, name, knowledge_id=kb["id"], markdown_path=str(path), parser_version=1
+        fg, name, knowledge_id=kb["row_id"], markdown_path=str(path), parser_version=1
     )
 
 
@@ -111,7 +111,7 @@ def test_other_knowledge_files_carry_the_name_prefix_pandas_expects(db):
     paths.data_dir.mkdir(parents=True)
     (paths.data_dir / "daten.csv").write_text("a,b\n1,2\n")
     text = index_doc.build_index(kb, [], paths)
-    assert f"`knowledge_{kb['id']}/daten.csv`" in text
+    assert f"`knowledge_{kb['row_id']}/daten.csv`" in text
     assert "Beschreibung des Wissens" in text and "Noch keine Dokumente." in text
 
 

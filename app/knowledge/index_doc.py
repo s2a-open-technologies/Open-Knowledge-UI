@@ -174,29 +174,29 @@ def _index_enabled() -> bool:
         return SettingsService(session).get_bool("INGEST_INDEX_ENABLED", True)
 
 
-def _store(knowledge_id: int, text: str | None) -> None:
+def _store(knowledge_id: str, text: str | None) -> None:
     from app.core.database_service import get_db_service
     from app.core.models import Knowledge
 
     with get_db_service().session_scope() as session:
-        row = session.query(Knowledge).filter_by(id=knowledge_id).first()
+        row = session.query(Knowledge).filter_by(uuid=knowledge_id).first()
         if row is not None:
             row.index_md = text
             row.index_updated_at = datetime.utcnow() if text else None
             session.commit()
 
 
-def get_index(knowledge_id: int) -> tuple[str | None, datetime | None]:
+def get_index(knowledge_id: str) -> tuple[str | None, datetime | None]:
     """Gespeichertes Inhaltsverzeichnis dieses Knowledge (Text, Stand) oder ``(None, None)``."""
     from app.core.database_service import get_db_service
     from app.core.models import Knowledge
 
     with get_db_service().session_scope(commit=False) as session:
-        row = session.query(Knowledge).filter_by(id=knowledge_id).first()
+        row = session.query(Knowledge).filter_by(uuid=knowledge_id).first()
         return (row.index_md, row.index_updated_at) if row is not None else (None, None)
 
 
-def refresh_index(knowledge_id: int | None) -> bool:
+def refresh_index(knowledge_id: str | None) -> bool:
     """Erzeugt das Inhaltsverzeichnis des Knowledge neu und speichert es am Knowledge-Eintrag (oder entfernt es,
     wenn die Funktion abgeschaltet ist).
 
@@ -214,7 +214,9 @@ def refresh_index(knowledge_id: int | None) -> bool:
         if not _index_enabled():
             _store(knowledge["id"], None)
             return False
-        documents = get_db_service().get_all_documents(knowledge_id=knowledge["id"])
+        documents = get_db_service().get_all_documents(
+            knowledge_id=knowledge["row_id"]
+        )
         _store(knowledge["id"], build_index(knowledge, documents, paths))
         return True
     except Exception as e:

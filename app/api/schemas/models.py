@@ -70,7 +70,7 @@ class ModelConfig(Loose):
     web_search: bool
     vision: bool
     params: dict[str, Any]
-    knowledge_ids: list[int] | None = None
+    knowledge_ids: list[str] | None = None
     allow_extra_knowledge: bool
     # Verknuepfter Klon: erbt vom Original, was nicht in ``overrides`` steht
     linked: bool = False
@@ -92,7 +92,7 @@ class ModelConfigSave(BaseModel):
     system_prompt: str | None = None
     params: dict[str, Any] | None = None
     allow_extra_knowledge: bool | None = None
-    knowledge_ids: list[int] | None = None
+    knowledge_ids: list[str] | None = None
     # Nur verknuepfte Klone: Felder, die der Klon selbst setzt (alle anderen erbt er)
     overrides: list[str] | None = None
 

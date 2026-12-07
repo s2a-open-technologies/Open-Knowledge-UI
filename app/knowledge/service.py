@@ -32,7 +32,7 @@ from logging import getLogger
 from pathlib import Path
 
 from app.core.database_service import get_db_service
-from app.core.models import Knowledge, SqlValue, SqlValueIndex, UserDocument
+from app.core.models import DocumentPage, Knowledge, SqlValue, SqlValueIndex, UserDocument
 from app.core.settings_service import SettingsService
 from app.rag.collections import DEFAULT_COLLECTION
 
@@ -59,7 +59,9 @@ class KnowledgePaths:
 
 def _to_dict(k: Knowledge) -> dict:
     return {
-        "id": k.id,
+        # Oeffentliche ID ist die stabile UUID; ``row_id`` bleibt intern (Fremdschluessel, Ordner).
+        "id": k.uuid,
+        "row_id": k.id,
         "name": k.name,
         "description": k.description or "",
         "collection_name": k.collection_name,
@@ -86,22 +88,24 @@ def _global_data_dir() -> Path:
 def knowledge_paths(knowledge: dict) -> KnowledgePaths:
     """Loest die Ordner eines Bereichs auf (siehe ``KnowledgePaths``)."""
     data_dir = _global_data_dir()
+    # Ordnernamen bleiben an der internen Zeilen-ID: Bestandsdaten brauchen keine Umbenennung.
+    row_id = knowledge.get("row_id", knowledge["id"])
     if knowledge["is_default"]:
         return KnowledgePaths(
             files_dir=FILES_ROOT / "files",
             processed_dir=FILES_ROOT / "processed_files",
             data_dir=data_dir,
             name_prefix="",
-            markdown_dir=FILES_ROOT / "markdown" / str(knowledge["id"]),
+            markdown_dir=FILES_ROOT / "markdown" / str(row_id),
         )
-    base = FILES_ROOT / "knowledge" / str(knowledge["id"])
-    sub = f"knowledge_{knowledge['id']}"
+    base = FILES_ROOT / "knowledge" / str(row_id)
+    sub = f"knowledge_{row_id}"
     return KnowledgePaths(
         files_dir=base / "files",
         processed_dir=base / "processed_files",
         data_dir=data_dir / sub,
         name_prefix=f"{sub}/",
-        markdown_dir=FILES_ROOT / "markdown" / str(knowledge["id"]),
+        markdown_dir=FILES_ROOT / "markdown" / str(row_id),
     )
 
 
@@ -143,15 +147,17 @@ def list_knowledge() -> list[dict]:
         return [_to_dict(k) for k in rows.all()]
 
 
-def get_knowledge(knowledge_id: int | None) -> dict | None:
-    """Liefert den Bereich zur ID; ``None`` als ID steht fuer den Standard."""
+def get_knowledge(knowledge_id: str | int | None) -> dict | None:
+    """Liefert den Bereich zur oeffentlichen UUID (oder internen Zeilen-ID); ``None`` = Standard."""
     with get_db_service().session_scope(commit=False) as db:
         q = db.query(Knowledge)
-        k = (
-            q.filter_by(is_default=True).first()
-            if knowledge_id is None
-            else q.filter_by(id=knowledge_id).first()
-        )
+        if knowledge_id is None:
+            k = q.filter_by(is_default=True).first()
+        elif isinstance(knowledge_id, int):
+            # Interne Aufrufer (UserDocument/SQL-Werte) arbeiten mit der Zeilen-ID.
+            k = q.filter_by(id=knowledge_id).first()
+        else:
+            k = q.filter_by(uuid=str(knowledge_id)).first()
         return _to_dict(k) if k else None
 
 
@@ -182,15 +188,15 @@ def _create(kind: str, name: str, description: str | None, **fields) -> dict:
         )
         db.add(k)
         db.flush()
-        k.collection_name = f"{prefix}_{k.id}"
+        k.collection_name = f"{prefix}_{k.uuid}"
         db.commit()
         return _to_dict(k)
 
 
-def _update(knowledge_id: int, kind: str | None, **fields) -> dict | None:
+def _update(knowledge_id: str, kind: str | None, **fields) -> dict | None:
     """Setzt Spalten eines Bereichs (``kind``: nur diese Art; ``None``: jede)."""
     with get_db_service().session_scope() as db:
-        q = db.query(Knowledge).filter_by(id=knowledge_id)
+        q = db.query(Knowledge).filter_by(uuid=knowledge_id)
         k = (q.filter_by(kind=kind) if kind else q).first()
         if not k:
             return None
@@ -217,7 +223,7 @@ def create_external_knowledge(
 
 
 def update_external_source(
-    knowledge_id: int, spec, dimension: int, source_config: dict
+    knowledge_id: str, spec, dimension: int, source_config: dict
 ) -> dict | None:
     return _update(
         knowledge_id,
@@ -253,7 +259,7 @@ def create_knowledge(
 
 
 def update_knowledge(
-    knowledge_id: int, name: str | None, description: str | None
+    knowledge_id: str, name: str | None, description: str | None
 ) -> dict | None:
     fields = {}
     if name is not None and name.strip():
@@ -263,16 +269,17 @@ def update_knowledge(
     return _update(knowledge_id, None, **fields)
 
 
-def delete_knowledge(knowledge_id: int) -> dict | None:
+def delete_knowledge(knowledge_id: str) -> dict | None:
     """Loescht Zuordnungen und Dateien; liefert den geloeschten Bereich zurueck
     (damit der Aufrufer die Qdrant-Collection entfernen kann). Der Standard-Bereich
     ist nicht loeschbar (``None``)."""
     with get_db_service().session_scope() as db:
-        k = db.query(Knowledge).filter_by(id=knowledge_id, is_default=False).first()
+        k = db.query(Knowledge).filter_by(uuid=knowledge_id, is_default=False).first()
         if not k:
             return None
         snapshot = _to_dict(k)
         knowledge_uuid = k.uuid
+        db.query(DocumentPage).filter_by(knowledge_id=k.id).delete()
         db.query(UserDocument).filter_by(knowledge_id=k.id).delete()
         db.query(SqlValue).filter_by(knowledge_id=k.id).delete()
         db.query(SqlValueIndex).filter_by(knowledge_id=k.id).delete()
@@ -295,7 +302,7 @@ def delete_knowledge(knowledge_id: int) -> dict | None:
 
 
 def swap_collection(
-    knowledge_id: int, collection_name: str, spec, dimension: int
+    knowledge_id: str, collection_name: str, spec, dimension: int
 ) -> str | None:
     """Stellt ein Knowledge in EINER Transaktion auf die neue Collection um (Neu-Indexieren).
 
@@ -306,7 +313,7 @@ def swap_collection(
     from app.rag import sparse as sparse_lang
 
     with get_db_service().session_scope() as db:
-        k = db.query(Knowledge).filter_by(id=knowledge_id).first()
+        k = db.query(Knowledge).filter_by(uuid=knowledge_id).first()
         if not k:
             return None
         old = k.collection_name
@@ -320,9 +327,9 @@ def swap_collection(
         return old
 
 
-def set_reindex_error(knowledge_id: int, message: str | None) -> None:
+def set_reindex_error(knowledge_id: str, message: str | None) -> None:
     with get_db_service().session_scope(commit=False) as db:
-        k = db.query(Knowledge).filter_by(id=knowledge_id).first()
+        k = db.query(Knowledge).filter_by(uuid=knowledge_id).first()
         if k:
             k.last_reindex_error = message
             db.commit()
@@ -333,7 +340,7 @@ def create_sql_knowledge(name: str, description: str, source_config: dict) -> di
     return _create("sql", name, description, source_config=json.dumps(source_config))
 
 
-def update_sql_source(knowledge_id: int, source_config: dict) -> dict | None:
+def update_sql_source(knowledge_id: str, source_config: dict) -> dict | None:
     return _update(knowledge_id, "sql", source_config=json.dumps(source_config))
 
 

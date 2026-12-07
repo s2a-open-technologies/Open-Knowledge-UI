@@ -95,7 +95,7 @@ def test_source_credentials_are_encrypted_at_rest(db):
     k = knowledge.create_external_knowledge(
         "Fremd", "", model_settings.embedding_spec(), 4, cfg
     )
-    stored = raw(db, "SELECT source_config FROM knowledge WHERE id = :i", i=k["id"])
+    stored = raw(db, "SELECT source_config FROM knowledge WHERE uuid = :i", i=k["id"])
     assert stored.startswith("enc:v1:") and "qdrant-secret" not in stored
     assert (
         "qdrant-secret" in knowledge.get_knowledge(k["id"])["source_config"]

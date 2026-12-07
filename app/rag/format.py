@@ -88,6 +88,8 @@ def source_entry(doc: Document) -> dict:
         ),
         "headers": meta.get("headers"),
         "page": _pages(meta) or None,
+        "page_start": meta.get("page_start"),
+        "file_group_id": meta.get("file_group_id"),
         "snippet": doc.page_content.strip()[:240],
     }
 

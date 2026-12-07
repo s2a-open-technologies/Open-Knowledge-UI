@@ -15,9 +15,10 @@ TEST_DATABASE_URL=postgresql+psycopg://... # run the suite against Postgres inst
 
 uvx ruff check --select F app tests tool_worker alembic    # no [tool.ruff] config; CI only prints statistics
 cd frontend && npx tsc -b --noEmit && npm run build         # builds into app/static (not committed)
-alembic upgrade head                                        # latest revision: see alembic/versions (0035 at time of writing)
+alembic upgrade head                                        # latest revision: see alembic/versions (0044 at time of writing)
 
 docker compose up -d --build        # needs TOOL_WORKER_TOKEN in .env; -f docker-compose.cpu.yml for no-GPU/ARM
+docker compose build tool-worker    # after changing tool_worker/ deps (image ~1 GB: LibreOffice, SciPy, statsmodels, DuckDB, Plotly)
 python run_mac.py                   # macOS: app native, helpers + workers in Docker
 ```
 
@@ -26,7 +27,7 @@ python run_mac.py                   # macOS: app native, helpers + workers in Do
 - **Packages** in `app/`: `core` (DB, settings, security), `auth`, `llm`, `ingest` (file -> chunks -> Qdrant), `knowledge` (areas, external, `sql/`), `rag` (retrieval), `agent` (agent, `tools/`, `toolworker/`), `chat`, `api` (all routers, one per area, registered by `app/api/__init__.py:include_routers`). Package map in `AGENTS.md`.
 - **Chat request** (WebSocket `/ws/chat` in `app/api/chat.py`, core in `app/chat/service.py`): resolves the model (`app/llm/registry.py`), builds a per-request `RetrievalScope` (ContextVar in `app/rag/retrieval.py`: document collections, foreign Qdrants, `sql_sources`), picks tools with `select_tools` (`app/agent/document_agent.py`), masks the whole context through the PII filter (`app/chat/pii_session.py`, fail-closed) and streams the LangChain agent as an asyncio task. Stop = task cancel by `stream_id` (`app/chat/streams.py`, across processes via Redis `app/core/redis_bus.py`); nothing is saved before `done`. Tools read the scope, never the request.
 - **Knowledge has three kinds** (`knowledge.kind`): `local` (own Qdrant collection, ingestion pipeline in `app/ingest/`), `external` (foreign Qdrant, read-only), `sql` (`app/knowledge/sql/`: live read-only SQL, value directory for spellings). `app/knowledge/service.py:is_remote` marks the read-only kinds; access is grants + `is_public` in `app/auth/access.py` (editors may write everything shared with their groups).
-- **Code and database access never runs in the app.** `tool_worker/` is a separate FastAPI service (same image, `TOOL_WORKER_ROLE=pandas|sql`): sandboxed Pandas and read-only SQL (`sqlcheck.py` AST validation + read-only sessions). The app only talks to it via `app/agent/toolworker/client.py`; there is no in-app fallback.
+- **Code and database access never runs in the app.** `tool_worker/` is a separate FastAPI service (same image, `TOOL_WORKER_ROLE=pandas|sql`): sandboxed Pandas (multi-file, `duckdb_sql`, SciPy/statsmodels, Plotly charts as JSON), LibreOffice Word/ODT -> PDF (document preview, summary PDF download) and read-only SQL (`sqlcheck.py` AST validation + read-only sessions). The app only talks to it via `app/agent/toolworker/client.py`; there is no in-app fallback. Interface and limits: `docs/tool-worker-api.md`.
 - **Embedding/rerank backends** are a registry (`app/rag/models_runtime.py`); remote ones go through `app/rag/endpoints.py` per connection kind (`llm` OpenAI-style, `tei`, `infinity`).
 - **HTTP layer** (`app/api/`): one `APIRouter` per area with Pydantic models in `app/api/schemas/`, auth via dependencies (`CurrentUser`/`Editor`/`Admin` in `app/auth/auth.py`), errors via `ApiError` (always an `error` field). Per-process state (Qdrant client, tools, ingestion status) is `app/core/runtime.py:state`, not the request. Tests build the app with `tests/web.py:make_app()` (needs the `db` fixture) and log in with `client_for(app, user)`.
 - **Settings live in the DB** (`settings` table, seeded by Alembic migrations and `SETTINGS` lists such as `app/agent/toolworker/config.py`), not in env vars; a DB value silently beats `.env`. Infra keys (`DATA_DIR`, `QDRANT_*`) are env-only.

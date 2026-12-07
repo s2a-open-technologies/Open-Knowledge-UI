@@ -46,6 +46,23 @@ logger = getLogger(__name__)
 MODELS_TTL_SECONDS = 60
 
 _models_cache: dict[tuple[int, str, str], tuple[float, list[str]]] = {}
+# Kontextfenster je Modell aus derselben Antwort (Modell-ID -> Tokens), gleicher Schluessel wie ``_models_cache``
+_contexts_cache: dict[tuple[int, str, str], dict[str, int]] = {}
+
+# Felder, in denen Server ihr Kontextfenster melden: vLLM ``max_model_len``, OpenRouter/LiteLLM
+# ``context_length``, LM Studio ``max_context_length``, manche ``context_window``.
+_CONTEXT_FIELDS = ("max_model_len", "context_length", "max_context_length", "context_window")
+
+
+def context_from_entry(entry: dict) -> int | None:
+    """Kontextfenster eines ``/models``-Eintrags (positive ganze Zahl) oder ``None``."""
+    for key in _CONTEXT_FIELDS:
+        value = entry.get(key)
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, (int, float)) and value >= 1:
+            return int(value)
+    return None
 
 
 class ModelUnavailableError(Exception):
@@ -66,7 +83,7 @@ class ResolvedModel:
     model_id: str
     params: dict
     system_prompt: str
-    knowledge_ids: tuple[int, ...] | None
+    knowledge_ids: tuple[str, ...] | None
     # Websuche-Werkzeug zugeschaltet (greift nur, wenn SearXNG und PII-Filter eingerichtet sind)
     web_search: bool = False
     # Bild-Anhaenge gehen direkt an das Modell (zusaetzlich zum gelesenen Text)
@@ -135,20 +152,38 @@ def fetch_remote_models(connection: dict, force: bool = False) -> list[str]:
     if resp.status_code != 200:
         raise RemoteModelsError(f"HTTP {resp.status_code} von {url}")
     try:
-        ids = sorted(
-            {
-                m["id"]
-                for m in resp.json().get("data", [])
-                if isinstance(m, dict) and m.get("id")
-            }
-        )
+        entries = [
+            m
+            for m in resp.json().get("data", [])
+            if isinstance(m, dict) and m.get("id")
+        ]
+        ids = sorted({m["id"] for m in entries})
+        contexts = {
+            m["id"]: ctx for m in entries if (ctx := context_from_entry(m)) is not None
+        }
     except (ValueError, AttributeError):
         raise RemoteModelsError(
             f"Unerwartete Antwort von {url} (kein OpenAI-Format)"
         ) from None
 
     _models_cache[cache_key] = (time.time(), ids)
+    _contexts_cache[cache_key] = contexts
     return ids
+
+
+def remote_model_contexts(connection: dict, force: bool = False) -> dict[str, int]:
+    """Kontextfenster der Modelle eines Endpunkts, soweit er sie meldet (Modell-ID -> Tokens).
+
+    Raises:
+        RemoteModelsError: wie :func:`fetch_remote_models`.
+    """
+    fetch_remote_models(connection, force=force)
+    cache_key = (
+        connection["id"],
+        connection["base_url"],
+        connection.get("api_key", ""),
+    )
+    return dict(_contexts_cache.get(cache_key, {}))
 
 
 def test_connection(connection: dict) -> dict:
@@ -397,6 +432,32 @@ def get_agent(resolved: ResolvedModel, tools: list) -> DocumentAgent:
         system_prompt=system_prompt,
         middleware=middleware,
     )
+
+
+def apply_discovered_contexts(connection_id: int) -> int:
+    """Traegt das gemeldete Kontextfenster als ``num_ctx`` in die Modell-Einstellungen ein.
+
+    Nur dort, wo noch kein ``num_ctx`` gesetzt ist; eigene Werte bleiben. Nicht erreichbare
+    Endpunkte oder fehlende Angaben sind kein Fehler (Rueckgabe: Anzahl gesetzter Modelle).
+    """
+    full = store.get_connection(connection_id, with_key=True)
+    if not full or not full["enabled"] or full.get("kind", "llm") != "llm":
+        return 0
+    try:
+        contexts = remote_model_contexts(full, force=True)
+    except RemoteModelsError as e:
+        logger.info(f"Kontextfenster nicht gelesen ({full['name']}): {e}")
+        return 0
+    done = 0
+    for model_id, window in contexts.items():
+        ref = store.make_base_ref(connection_id, model_id)
+        params = dict((store.get_model_config(ref) or {}).get("params") or {})
+        if params.get("num_ctx"):
+            continue
+        params["num_ctx"] = window
+        if store.save_model_config(ref, {"params": params}):
+            done += 1
+    return done
 
 
 def clear_caches() -> None:

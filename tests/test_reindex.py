@@ -124,7 +124,7 @@ def test_documents_without_markdown_are_reparsed_or_rebuilt_from_chunks(
 ):
     set_setting(db, "INGEST_KEEP_ORIGINAL", "true")  # Originale archivieren (Standard aus)
     ingest_two(qd)
-    docs = get_db_service().get_all_documents(default_kb()["id"])
+    docs = get_db_service().get_all_documents(default_kb()["row_id"])
     # Altbestand simulieren: kein gespeichertes Markdown
     s = db.get_session()
     for d in s.query(type(docs[0])).all():
@@ -147,7 +147,7 @@ def test_documents_without_markdown_are_reparsed_or_rebuilt_from_chunks(
     )  # neu geparst: Ueberschriften da
     assert all(
         Path(d.markdown_path).is_file()
-        for d in get_db_service().get_all_documents(default_kb()["id"])
+        for d in get_db_service().get_all_documents(default_kb()["row_id"])
     )
 
 
@@ -164,7 +164,9 @@ def test_locked_while_running_and_one_job_at_a_time(db, qd, monkeypatch):
     kid = default_kb()["id"]
     reindex.start([kid], qd, FakeSparse())
     assert entered.wait(5)
-    assert reindex.is_locked(kid) and not reindex.is_locked(kid + 99)
+    assert reindex.is_locked(kid) and not reindex.is_locked(
+        "00000000-0000-0000-0000-000000000000"
+    )
     with pytest.raises(reindex.ReindexBusy):
         reindex.start([kid], qd, FakeSparse())
     gate.set()

@@ -16,7 +16,7 @@ ARG DEVICE=gpu
 FROM python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 AS base-cpu
 # Dynamisch quantisierte int8-Gewichte (~0,7 statt ~2,5 GB) sind fuer CPU-Inferenz gebaut.
 ENV PARAKEET_QUANTIZATION=int8
-FROM nvidia/cuda:13.5.0-cudnn-runtime-ubuntu22.04@sha256:8df33cb4249bd3ad8db1a7ac60b32aa023bb048dd0718f596dcf75fce0fb6675 AS base-gpu
+FROM nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04@sha256:2fcc4280646484290cc50dce5e65f388dd04352b07cbe89a635703bd1f9aedb6 AS base-gpu
 # GPU: volle Gewichte; int8 laeuft auf dem CUDA-Provider teils auf der CPU und ist dort langsamer.
 ENV PARAKEET_QUANTIZATION=
 # Die CUDA-Basis hat kein Python: nur hier per apt installieren. Im CPU-Image bliebe sonst ein zweites
