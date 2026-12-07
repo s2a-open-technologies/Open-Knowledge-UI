@@ -63,18 +63,25 @@ def _rewrite_model_knowledge(
         )
 
 
-def upgrade() -> None:
-    conn = op.get_bind()
-    mapping = _knowledge_map(conn)
-    _rewrite_model_knowledge(conn, mapping)
+def _rebuild_grants(conn, id_type, convert) -> None:
+    """resource_grants mit neuem Typ von resource_id neu aufbauen (SQLite und Postgres gleich).
 
-    # Einfache Tabelle neu aufbauen (keine Fremdschluessel): SQLite und Postgres gleich.
-    op.execute("DROP TABLE IF EXISTS resource_grants_new")
+    Erst die Zeilen lesen und die alte Tabelle loeschen, dann die Tabelle unter ihrem endgueltigen
+    Namen anlegen: Constraint- und Indexnamen sind unter Postgres schemaweit eindeutig, ein Aufbau
+    unter Hilfsnamen neben der alten Tabelle scheitert dort mit "relation already exists".
+    """
+    rows = conn.execute(
+        sa.text(
+            "SELECT resource_type, resource_id, principal_type, principal_id, access "
+            "FROM resource_grants"
+        )
+    ).all()
+    op.drop_table("resource_grants")
     op.create_table(
-        "resource_grants_new",
+        "resource_grants",
         sa.Column("id", sa.Integer, primary_key=True),
         sa.Column("resource_type", sa.String(20), nullable=False),
-        sa.Column("resource_id", sa.String(36), nullable=False),
+        sa.Column("resource_id", id_type, nullable=False),
         sa.Column("principal_type", sa.String(10), nullable=False),
         sa.Column("principal_id", sa.Integer, nullable=False),
         sa.Column("access", sa.String(10), nullable=False),
@@ -86,47 +93,43 @@ def upgrade() -> None:
             name="uq_resource_grant",
         ),
     )
-    for (
-        resource_type,
-        resource_id,
-        principal_type,
-        principal_id,
-        access,
-    ) in conn.execute(
-        sa.text(
-            "SELECT resource_type, resource_id, principal_type, principal_id, access "
-            "FROM resource_grants"
-        )
-    ).all():
-        if resource_type == "knowledge":
-            try:
-                value = mapping.get(int(resource_id), str(resource_id))
-            except (TypeError, ValueError):
-                value = str(resource_id)
-        else:
-            value = str(resource_id)
+    for resource_type, resource_id, principal_type, principal_id, access in rows:
         conn.execute(
             sa.text(
-                "INSERT INTO resource_grants_new "
+                "INSERT INTO resource_grants "
                 "(resource_type, resource_id, principal_type, principal_id, access) "
                 "VALUES (:rt, :rid, :pt, :pid, :access)"
             ),
             {
                 "rt": resource_type,
-                "rid": value,
+                "rid": convert(resource_type, resource_id),
                 "pt": principal_type,
                 "pid": principal_id,
                 "access": access,
             },
         )
-    op.drop_table("resource_grants")
-    op.rename_table("resource_grants_new", "resource_grants")
     op.create_index(
         "ix_resource_grants_resource_id", "resource_grants", ["resource_id"]
     )
     op.create_index(
         "ix_resource_grants_resource_type", "resource_grants", ["resource_type"]
     )
+
+
+def upgrade() -> None:
+    conn = op.get_bind()
+    mapping = _knowledge_map(conn)
+    _rewrite_model_knowledge(conn, mapping)
+
+    def to_text(resource_type, resource_id):
+        if resource_type == "knowledge":
+            try:
+                return mapping.get(int(resource_id), str(resource_id))
+            except (TypeError, ValueError):
+                return str(resource_id)
+        return str(resource_id)
+
+    _rebuild_grants(conn, sa.String(36), to_text)
 
 
 def downgrade() -> None:
@@ -135,61 +138,12 @@ def downgrade() -> None:
     back = {uuid: old for old, uuid in mapping.items()}
     _rewrite_model_knowledge(conn, mapping, reverse=True)
 
-    op.execute("DROP TABLE IF EXISTS resource_grants_old")
-    op.create_table(
-        "resource_grants_old",
-        sa.Column("id", sa.Integer, primary_key=True),
-        sa.Column("resource_type", sa.String(20), nullable=False),
-        sa.Column("resource_id", sa.Integer, nullable=False),
-        sa.Column("principal_type", sa.String(10), nullable=False),
-        sa.Column("principal_id", sa.Integer, nullable=False),
-        sa.Column("access", sa.String(10), nullable=False),
-        sa.UniqueConstraint(
-            "resource_type",
-            "resource_id",
-            "principal_type",
-            "principal_id",
-            name="uq_resource_grant",
-        ),
-    )
-    for (
-        resource_type,
-        resource_id,
-        principal_type,
-        principal_id,
-        access,
-    ) in conn.execute(
-        sa.text(
-            "SELECT resource_type, resource_id, principal_type, principal_id, access "
-            "FROM resource_grants"
-        )
-    ).all():
+    def to_int(resource_type, resource_id):
         if resource_type == "knowledge":
-            value = back.get(str(resource_id), 0)
-        else:
-            try:
-                value = int(resource_id)
-            except (TypeError, ValueError):
-                value = 0
-        conn.execute(
-            sa.text(
-                "INSERT INTO resource_grants_old "
-                "(resource_type, resource_id, principal_type, principal_id, access) "
-                "VALUES (:rt, :rid, :pt, :pid, :access)"
-            ),
-            {
-                "rt": resource_type,
-                "rid": value,
-                "pt": principal_type,
-                "pid": principal_id,
-                "access": access,
-            },
-        )
-    op.drop_table("resource_grants")
-    op.rename_table("resource_grants_old", "resource_grants")
-    op.create_index(
-        "ix_resource_grants_resource_id", "resource_grants", ["resource_id"]
-    )
-    op.create_index(
-        "ix_resource_grants_resource_type", "resource_grants", ["resource_type"]
-    )
+            return back.get(str(resource_id), 0)
+        try:
+            return int(resource_id)
+        except (TypeError, ValueError):
+            return 0
+
+    _rebuild_grants(conn, sa.Integer, to_int)
