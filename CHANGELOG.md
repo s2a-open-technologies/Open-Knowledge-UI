@@ -6,6 +6,8 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 ### Neu
 
 - **Eigener Chat-Hintergrund.** Im Benutzermenü unter „Chat-Hintergrund“ lädst du ein Bild (SVG, PNG oder JPG) hoch und stellst die Deckkraft mit einem Regler ein (5 bis 100 %, mit Vorschau); „Entfernen“ setzt es zurück. Der Hintergrund gilt je Benutzer und modellunabhängig. Das Bild bleibt in diesem Browser (nichts wird an den Server gesendet); Rasterbilder werden auf 1920 Pixel Kantenlänge verkleinert, SVG darf höchstens 1 MB groß sein und wird nur als Bild angezeigt.
@@ -329,7 +331,8 @@ Erste Version mit React-Oberfläche, Mehrbenutzerbetrieb und konfigurierbaren Mo
 - Messung mit `bge-m3` und `bge-reranker-v2-m3` auf einer RTX 3060 (gleiche 13 Fragen): Hybrid allein Treffer@1 12/13 (MiniLM: 10/13), mit Reranker 13/13.
 - Chat-Anhänge offener Chats sind nach einem Wechsel des Embedding-Modells nicht mehr durchsuchbar (kurzlebig, neu anhängen genügt).
 
-[Unreleased]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.2.8...HEAD
+[Unreleased]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.2.8...v0.3.0
 [0.2.8]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.2.5...v0.2.6
