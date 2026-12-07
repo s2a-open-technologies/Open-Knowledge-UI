@@ -132,6 +132,29 @@ services:
     ports:
       - "127.0.0.1:8091:8090"
 
+  # Holt Webseiten fuer DeepResearch (nur Adressen aus der Websuche); prueft jedes Ziel auf oeffentliche
+  # Adressen. Auf dem Mac mit Port auf localhost, weil die App nativ laeuft.
+  tool-worker-fetch:
+    build:
+      context: .
+      dockerfile: tool_worker/Dockerfile
+    image: open-knowledge-ui-tool-worker
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    environment:
+      - TOOL_WORKER_TOKEN=${TOOL_WORKER_TOKEN:?TOOL_WORKER_TOKEN in .env setzen (run_mac.py macht das)}
+      - TOOL_WORKER_ROLE=fetch
+    ports:
+      - "127.0.0.1:8092:8090"
+
 volumes:
   pgdata:
   qdrant:

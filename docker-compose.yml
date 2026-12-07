@@ -44,6 +44,7 @@ services:
       - open-knowledge-ui-network
       - tool-worker-net
       - sql-worker-net
+      - fetch-worker-net
     # GPU fuer Embedding, Reranking und Docling (braucht NVIDIA Container Toolkit).
     # Ohne GPU diesen Block entfernen und mit --build-arg TORCH_BACKEND=cpu bauen;
     # die App faellt ohne GPU automatisch auf die CPU zurueck.
@@ -129,6 +130,33 @@ services:
       - ${SQL_SQLITE_DIR:-./sql-data}:/sqlite:ro
     networks:
       - sql-worker-net
+
+  # Holt Webseiten fuer DeepResearch (nur Adressen aus der Websuche). Hat Ausgang ins Internet, aber ohne
+  # Zugriff auf Postgres, Qdrant, Redis oder andere Dienste (eigenes Netz); prueft jedes Ziel selbst auf
+  # oeffentliche Adressen. docs/tool-worker-api.md
+  tool-worker-fetch:
+    build:
+      context: .
+      dockerfile: tool_worker/Dockerfile
+    image: open-knowledge-ui-tool-worker
+    container_name: open-knowledge-ui-tool-worker-fetch
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1
+    environment:
+      - TOOL_WORKER_TOKEN=${TOOL_WORKER_TOKEN:?TOOL_WORKER_TOKEN in .env setzen (z. B. openssl rand -hex 32)}
+      - TOOL_WORKER_ROLE=fetch
+    networks:
+      - fetch-worker-net
 
   searxng:
     image: docker.io/searxng/searxng:latest
@@ -246,6 +274,9 @@ networks:
     internal: true
   # App und SQL-Worker; normales Bridge-Netz (mit Ausgang), damit der Worker Datenbanken erreicht
   sql-worker-net:
+    driver: bridge
+  # App und Abruf-Worker (DeepResearch); Bridge-Netz mit Ausgang ins Internet, sonst nichts darin
+  fetch-worker-net:
     driver: bridge
 
 volumes:

@@ -20,6 +20,8 @@ export interface ChatStreamEvent {
   tool_end?: string;
   tool_result?: { name: string; output: string; input?: string };
   tool_figure?: import("@/components/chat/PlotlyFigure").FigureSpec;
+  // DeepResearch hat ein neues Knowledge angelegt (gehört dem Nutzer)
+  knowledge_created?: { id: string; name: string };
   sources?: string;
   source_list?: import("@/components/chat/Message").SourceInfo[];
   warning?: string;
@@ -37,6 +39,8 @@ export interface ChatRequest {
   model?: string;
   /** Letztes Frage-Antwort-Paar der Session ersetzen */
   regenerate?: boolean;
+  /** DeepResearch: Websuche, Seiten abrufen und daraus ein eigenes Knowledge anlegen */
+  research?: boolean;
 }
 
 /** Wie eine Antwort endete: fertig, mit Fehler oder abgebrochen (Stopp oder Verbindung weg). */

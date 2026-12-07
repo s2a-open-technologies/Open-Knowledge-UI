@@ -206,6 +206,12 @@ def models_list(user: CurrentUser, visible: str | None = None, refresh: str | No
             m["customized"] = False
     if not can_configure:
         result["errors"] = []
+    # DeepResearch: Websuche, Recht zum Anlegen und erreichbarer Abruf-Worker (sonst Schalter aus)
+    from app.agent.toolworker.availability import available
+
+    result["research_available"] = bool(
+        web_ready and has_permission(user, "knowledge.create") and available("fetch")
+    )
     return result
 
 

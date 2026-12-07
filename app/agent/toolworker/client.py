@@ -32,6 +32,10 @@ class ToolWorkerUnavailable(Exception):
     """Der Worker ist nicht erreichbar oder lehnt die Zugangsdaten ab (Text ist fuer Nutzer gedacht)."""
 
 
+class FetchRefused(Exception):
+    """Die Seite wurde nicht uebernommen (gesperrtes Ziel, zu gross, kein Text ...); Text fuer das Modell."""
+
+
 def _http_transport(base_url: str, token: str):
     def send(method: str, path: str, payload: dict | None, timeout: float):
         r = requests.request(
@@ -114,6 +118,25 @@ class ToolWorkerClient:
             raise ToolWorkerUnavailable("Der SQL-Dienst ist nicht verfügbar.")
         return body
 
+    def fetch_page(self, url: str, *, timeout_s: float, max_chars: int) -> dict:
+        """Eine Webseite als Markdown mit Herkunftsangaben. ``ToolWorkerUnavailable`` bei Ausfall des Workers,
+        ``FetchRefused`` (Text fuer das Modell), wenn die Seite nicht uebernommen werden darf oder kann."""
+        status, body = self._call(
+            "POST",
+            "/v1/fetch",
+            {"url": url, "limits": {"timeout_s": timeout_s, "max_chars": max_chars}},
+            timeout_s + NETWORK_MARGIN_S,
+        )
+        if status == 401:
+            raise ToolWorkerUnavailable(
+                "Der Abruf-Worker lehnt die Zugangsdaten ab (TOOL_WORKER_TOKEN prüfen)."
+            )
+        if status != 200 or not isinstance(body, dict):
+            raise ToolWorkerUnavailable("Der Abruf-Worker ist nicht verfügbar.")
+        if not body.get("ok"):
+            raise FetchRefused(str(body.get("error") or "Die Seite lässt sich nicht abrufen."))
+        return body
+
     def office_to_pdf(self, data: bytes, suffix: str, timeout_s: float = 120) -> bytes:
         """Word/ODT als PDF (LibreOffice im Worker). Raises ``ToolWorkerUnavailable``, wenn das nicht klappt."""
         status, body = self._call(
@@ -164,5 +187,7 @@ def get_client(role: str = "pandas") -> ToolWorkerClient:
     with _lock:
         if role in _overrides:
             return _overrides[role]
-    url = config.load_sql().url if role == "sql" else config.load().url
+    url = {"sql": lambda: config.load_sql().url, "fetch": lambda: config.load_fetch().url}.get(
+        role, lambda: config.load().url
+    )()
     return ToolWorkerClient(url, config.token())

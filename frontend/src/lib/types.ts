@@ -218,6 +218,8 @@ export interface ModelsResponse {
   web_search_available?: boolean;
   // true: der PII-Filter maskiert Suchanfragen; false: sie gehen unmaskiert raus (Warnhinweis)
   web_search_masked?: boolean;
+  // DeepResearch möglich: Websuche am Modell, Recht zum Anlegen von Knowledge und erreichbarer Abruf-Worker
+  research_available?: boolean;
   // PII-Filter aktiv (Anzeige im Chat)
   pii_active?: boolean;
   // Compaction-Einstellungen (Prozentwerte) für die Budget-Anzeige im Modell-Dialog

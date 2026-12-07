@@ -6,7 +6,7 @@ Frontend-Seite `frontend/package-lock.json`. Lizenzen binden ihre eigenen Texte;
 fuer Volltexte. Eigenes Lizenzgut: [LICENSE](./LICENSE) (AGPL-3.0-or-later). Schriften:
 Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1.1.txt).
 
-## Python-Abhängigkeiten (195 Pakete, uv.lock)
+## Python-Abhängigkeiten (201 Pakete, uv.lock)
 
 | Paket | Version | Lizenz | Projekt |
 |---|---|---|---|
@@ -24,11 +24,13 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | certifi | 2026.10.23 | MPL-2.0 |  |
 | cffi | 2.1.1 | n/a |  |
 | chardet | 7.7.0 | n/a | https://github.com/chardet/chardet |
-| charset-normalizer | 3.5.2 | MIT |  |
+| charset-normalizer | 3.5.3 | MIT |  |
 | click | 8.5.0 | n/a |  |
 | cloudpickle | 3.1.2 | BSD-3-Clause |  |
 | colorlog | 6.12.0 | MIT License |  |
+| courlan | 1.5.0 | Apache-2.0 | https://github.com/adbar/courlan |
 | cryptography | 50.0.2 | n/a | https://github.com/pyca/cryptography |
+| dateparser | 1.5.1 | BSD-3-Clause | https://github.com/scrapinghub/dateparser |
 | defusedxml | 0.7.1 | PSFL |  |
 | dill | 0.4.1 | BSD-3-Clause |  |
 | distro | 1.9.0 | Apache License, Version 2.0 |  |
@@ -55,6 +57,7 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | h2 | 4.4.1 | n/a | https://github.com/python-hyper/h2/ |
 | hf-xet | 1.7.0 | n/a | https://github.com/huggingface/xet-core.git |
 | hpack | 4.2.0 | n/a | https://github.com/python-hyper/hpack/ |
+| htmldate | 1.11.0 | Apache-2.0 | https://github.com/adbar/htmldate |
 | httpcore | 1.0.9 | n/a | https://www.encode.io/httpcore/ |
 | httpcore2 | 2.16.0 | n/a | https://github.com/pydantic/httpx2 |
 | httpx | 0.28.1 | BSD-3-Clause | https://github.com/encode/httpx |
@@ -147,6 +150,7 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | python-dotenv | 1.2.4 | BSD-3-Clause |  |
 | python-oxmsg | 0.0.2 | MIT | https://github.com/scanny/python-oxmsg |
 | python-pptx | 1.0.2 | MIT | https://github.com/scanny/python-pptx |
+| pytz | 2026.6 | MIT | https://pythonhosted.org/pytz |
 | PyWavelets | 1.10.0 | n/a | https://github.com/PyWavelets/pywt |
 | PyYAML | 6.0.3 | MIT |  |
 | qdrant-client | 1.20.0 | Apache-2.0 | https://github.com/qdrant/qdrant-client |
@@ -184,6 +188,7 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | torch | 2.14.1+cpu | n/a | https://github.com/pytorch/pytorch |
 | torchvision | 0.29.1+cpu | BSD |  |
 | tqdm | 4.70.1 | MPL-2.0 AND MIT | https://github.com/tqdm/tqdm |
+| trafilatura | 2.4.0 | Apache-2.0 | https://github.com/adbar/trafilatura |
 | transformers | 5.20.2 | Apache 2.0 License |  |
 | tree-sitter | 0.26.0 | n/a | https://tree-sitter.github.io/tree-sitter/ |
 | tree-sitter-c | 0.24.2 | MIT | https://github.com/tree-sitter/tree-sitter-c |
@@ -194,6 +199,7 @@ Inter (SIL Open Font License 1.1), siehe [LICENSES/OFL-1.1.txt](./LICENSES/OFL-1
 | typer | 0.26.8 | n/a | https://github.com/fastapi/typer |
 | typing-inspection | 0.4.4 | n/a | https://github.com/pydantic/typing-inspection |
 | tzdata | 2026.5 | Apache-2.0 |  |
+| tzlocal | 5.4.5 | MIT | https://github.com/regebro/tzlocal |
 | urllib3 | 2.8.0 | n/a |  |
 | waitress | 3.0.2 | ZPL 2.1 |  |
 | websocket-client | 1.9.2 | Apache-2.0 |  |

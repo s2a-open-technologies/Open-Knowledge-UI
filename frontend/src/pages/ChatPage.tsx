@@ -11,6 +11,7 @@ import {
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { loadDraft, saveDraft } from "@/lib/chatDraft";
+import { ChatBackgroundLayer } from "@/components/ChatBackgroundLayer";
 import { Composer } from "@/components/chat/Composer";
 import { Message } from "@/components/chat/Message";
 import { useSessions } from "@/context/SessionsContext";
@@ -144,6 +145,9 @@ export function ChatPage() {
   const [models, setModels] = useState<ModelEntry[]>([]);
   const [defaultModel, setDefaultModel] = useState("");
   const [piiActive, setPiiActive] = useState(false);
+  // DeepResearch: pro Sitzung der Seite ein-/ausgeschaltet (nie stillschweigend gespeichert)
+  const [research, setResearch] = useState(false);
+  const [researchAvailable, setResearchAvailable] = useState(false);
   const [chosenModel, setChosenModel] = useState<string>(readChosenModel);
   // Gewähltes Modell, sonst Standardmodell. Bewusst kein Fallback auf ein
   // beliebiges Modell: Daten sollen nicht unbemerkt an einen anderen Endpunkt gehen.
@@ -204,6 +208,7 @@ export function ChatPage() {
           setModels(res.models);
           setDefaultModel(res.default);
           setPiiActive(Boolean(res.pii_active));
+          setResearchAvailable(Boolean(res.research_available));
           // Neuer Standard des Admins gewinnt gegen eine früher gespeicherte Auswahl.
           const next = reconcileChosenModel(
             readChosenModel(),
@@ -335,6 +340,16 @@ export function ChatPage() {
   const handleEvent = useCallback(
     (event: ChatStreamEvent) => {
       if (event.warning) toast.warning(event.warning);
+      if (event.knowledge_created) {
+        const created = event.knowledge_created;
+        toast.success(`Knowledge „${created.name}“ angelegt. Es gehört dir; freigeben kannst du es unter Knowledge.`);
+        api
+          .get<Knowledge[]>("/api/knowledge")
+          .then(setKnowledge)
+          .catch((e) => console.error(e));
+        // Der Folgechat soll darauf fragen können: in die Auswahl aufnehmen (null = alles Lesbare, schon enthalten)
+        setSelectedKnowledge((prev) => (prev === null || prev.includes(created.id) ? prev : [...prev, created.id]));
+      }
       if (event.compaction) {
         toast.info("Der bisherige Verlauf wurde zusammengefasst, damit der Kontext des Modells nicht überläuft.");
       }
@@ -400,6 +415,7 @@ export function ChatPage() {
             attachment_ids: imageIds,
             model: selectedModel || undefined,
             regenerate: regenerate || undefined,
+            research: (research && researchAvailable) || undefined,
           },
           (event) => {
             if (event.done && event.session_id) {
@@ -445,6 +461,8 @@ export function ChatPage() {
       selectedKnowledge,
       selectedModel,
       activeModel,
+      research,
+      researchAvailable,
       adoptSession,
       reloadSessions,
       handleEvent,
@@ -553,6 +571,9 @@ export function ChatPage() {
       micEnabled={sttConfig.enabled && sttConfig.available}
       webSearch={Boolean(activeModel?.web_search)}
       webSearchBlocked={webSearchBlocked(knowledge, selectedKnowledge, baseKnowledge.map((k) => k.id), knowledgeLocked)}
+      research={research && researchAvailable}
+      onToggleResearch={() => setResearch((on) => !on)}
+      researchAvailable={researchAvailable}
       piiActive={piiActive}
       textareaRef={textareaRef}
     />
@@ -561,7 +582,8 @@ export function ChatPage() {
   if (messages.length === 0) {
     return (
       <DropZone onFiles={(files) => void handleAttach(files)}>
-      <div className="flex h-full flex-col items-center justify-center gap-8 px-4">
+      <div className="relative isolate flex h-full flex-col items-center justify-center gap-8 px-4">
+        <ChatBackgroundLayer />
         <h1 className="text-center text-3xl font-semibold tracking-tight">
           Womit kann ich helfen?
         </h1>
@@ -573,7 +595,8 @@ export function ChatPage() {
 
   return (
     <DropZone onFiles={(files) => void handleAttach(files)}>
-    <div className="flex h-full flex-col">
+    <div className="relative isolate flex h-full flex-col">
+      <ChatBackgroundLayer />
       <div
         ref={scrollRef}
         className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"

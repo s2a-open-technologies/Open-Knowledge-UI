@@ -13,7 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StrictStr
 
-from tool_worker import __version__, office, sandbox
+from tool_worker import __version__, fetch, office, sandbox
 from tool_worker.frames import SUFFIXES
 
 log = logging.getLogger("tool_worker")
@@ -36,6 +36,11 @@ class PandasRequest(BaseModel):
 class OfficeRequest(BaseModel):
     suffix: StrictStr
     data: StrictStr  # Base64
+
+
+class FetchRequest(BaseModel):
+    url: StrictStr
+    limits: Any = None
 
 
 class SqlRequest(BaseModel):
@@ -67,9 +72,9 @@ class _Guard:
             k.decode("latin-1").lower(): v.decode("latin-1")
             for k, v in scope["headers"]
         }
-        # pandas-Rolle: /v1/pandas und /v1/office/*; sql-Rolle: nur /v1/sql/*
-        is_sql = path.startswith("/v1/sql/")
-        if (self.role == "pandas") == is_sql:
+        # pandas-Rolle: /v1/pandas und /v1/office/*; sql-Rolle: nur /v1/sql/*; fetch-Rolle: nur /v1/fetch
+        wanted = "sql" if path.startswith("/v1/sql/") else "fetch" if path == "/v1/fetch" else "pandas"
+        if self.role != wanted:
             return await _error("Nicht gefunden", 404)(scope, receive, send)
         limit = MAX_OFFICE_BYTES if path.startswith("/v1/office/") else MAX_BODY_BYTES
         sent = headers.get("authorization", "")
@@ -111,9 +116,12 @@ def create_app(
     max_sql_timeout_s: float = 60,
     max_distinct: int = 100_000,
     office_timeout_s: float = 120,
+    fetcher_factory: Callable[..., "fetch.Fetcher"] = fetch.Fetcher,
+    max_fetch_timeout_s: float = 30,
+    max_fetch_bytes: int = 5 * 1024 * 1024,
 ) -> FastAPI:
-    if role not in ("pandas", "sql"):
-        raise ValueError("TOOL_WORKER_ROLE muss pandas oder sql sein")
+    if role not in ("pandas", "sql", "fetch"):
+        raise ValueError("TOOL_WORKER_ROLE muss pandas, sql oder fetch sein")
     if not token:
         raise ValueError("TOOL_WORKER_TOKEN ist nicht gesetzt")
     app = FastAPI(
@@ -198,6 +206,28 @@ def create_app(
             log.exception("pandas-Lauf fehlgeschlagen")
             return _error("Interner Fehler", 500)
         return out
+
+    @app.post("/v1/fetch")
+    def fetch_page(data: FetchRequest):
+        cap = capper(data.limits)
+        fetcher = fetcher_factory(
+            timeout_s=cap("timeout_s", 15, max_fetch_timeout_s),
+            max_bytes=int(cap("max_bytes", max_fetch_bytes, max_fetch_bytes)),
+        )
+        try:
+            page = fetch.fetch_page(
+                data.url,
+                fetcher=fetcher,
+                max_chars=int(cap("max_chars", 200_000, 500_000)),
+            )
+        except fetch.FetchError as e:
+            return {"ok": False, "error": str(e)}
+        except Exception:
+            log.exception("Seitenabruf fehlgeschlagen")
+            return _error("Interner Fehler", 500)
+        finally:
+            fetcher.close()
+        return {"ok": True, **page}
 
     @app.post("/v1/office/to-pdf")
     def office_to_pdf(data: OfficeRequest):

@@ -696,11 +696,14 @@ def _tool_worker_view():
     from app.agent.toolworker.client import get_client
 
     sql = get_client("sql").ping()
+    fetch = get_client("fetch").ping()
     return {
         **worker_config.view(),
         **get_client().ping(),
         "sql_reachable": sql["reachable"],
         "sql_version": sql["version"],
+        "fetch_reachable": fetch["reachable"],
+        "fetch_version": fetch["version"],
     }
 
 

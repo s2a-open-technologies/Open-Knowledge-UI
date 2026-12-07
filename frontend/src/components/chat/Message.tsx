@@ -91,6 +91,22 @@ export interface SourceInfo {
   page_start?: number | null;
   headers?: Record<string, string> | null;
   snippet?: string;
+  // Webseite aus DeepResearch: Herkunft
+  url?: string;
+  web_title?: string | null;
+  domain?: string | null;
+  fetched_at?: string | null;
+}
+
+/** Nur http(s)-Adressen werden zu Links (nie javascript: o. Ä., auch wenn ein Wert so gespeichert wäre). */
+export function safeHttpUrl(url: string | undefined | null): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.href : null;
+  } catch {
+    return null;
+  }
 }
 
 // Historie speichert die Werkzeug-Aufrufe (maskiert) als <tools>[json]</tools> vor den Quellen.
@@ -181,7 +197,26 @@ function SourcesBlock({
               >
                 <span className="text-muted-foreground">[{src.n ?? i + 1}]</span>
                 <div className="min-w-0 flex-1">
-                  <span className="font-medium">{src.filename}</span>
+                  {safeHttpUrl(src.url) ? (
+                    <a
+                      href={safeHttpUrl(src.url)!}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      className="font-medium text-primary underline-offset-2 hover:underline"
+                      title={src.url}
+                    >
+                      {src.web_title || src.filename}
+                    </a>
+                  ) : (
+                    <span className="font-medium">{src.filename}</span>
+                  )}
+                  {safeHttpUrl(src.url) ? (
+                    <span className="text-muted-foreground">
+                      {" · "}
+                      {src.domain}
+                      {src.fetched_at ? ` · abgerufen ${src.fetched_at.slice(0, 10)}` : ""}
+                    </span>
+                  ) : null}
                   {manyKnowledge && src.knowledge ? (
                     <span className="text-muted-foreground"> · Knowledge „{src.knowledge}“</span>
                   ) : null}

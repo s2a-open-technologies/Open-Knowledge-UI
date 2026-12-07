@@ -497,6 +497,7 @@ class DocumentIngestion:
         sparse,
         uploaded_by: int | None,
         uploaded_at=None,
+        source_meta: dict | None = None,
     ) -> list:
         """Splitten, ggf. anreichern, Dense + BM25 berechnen (gemeinsam fuer Einlesen und Neu-Indexieren)."""
         return build_points(
@@ -515,6 +516,7 @@ class DocumentIngestion:
                     uploaded_by=uploaded_by,
                     uploaded_at=uploaded_at,
                 ),
+                **(source_meta or {}),
                 **self.extra_metadata,
             },
             enrich=self._enrich_safe if self.enrich_context else None,
@@ -548,6 +550,7 @@ class DocumentIngestion:
         sparse_model=None,
         uploaded_by: int | None = None,
         uploaded_at=None,
+        source_meta: dict | None = None,
     ) -> int:
         """Zerlegt gespeichertes Markdown neu und schreibt es in die Collection (Neu-Indexieren).
 
@@ -567,6 +570,7 @@ class DocumentIngestion:
             sparse,
             uploaded_by,
             uploaded_at,
+            source_meta,
         )
         if points:
             upsert_points(self._get_client(), self.collection_name, points)

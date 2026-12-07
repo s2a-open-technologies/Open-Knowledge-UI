@@ -1,15 +1,16 @@
 # Tool-Worker
 
-Der Tool-Worker führt Code und fremde Programme getrennt von der App aus. Er hat zwei Rollen im selben Image:
+Der Tool-Worker führt Code, fremde Programme und Abrufe aus dem Internet getrennt von der App aus. Er hat drei Rollen im selben Image:
 
 - **`pandas`** (Dienst `tool-worker`): Auswertungen auf CSV/Excel (`run_pandas`) mit Pandas, NumPy, SciPy, statsmodels, DuckDB und Plotly-Diagrammen sowie die Office-Umwandlung (LibreOffice) für die Seitenvorschau und den PDF-Download. Ohne Netz.
 - **`sql`** (Dienst `tool-worker-sql`): nur lesende Abfragen an fremde Datenbanken (siehe unten und `docs/sql-knowledge.md`).
+- **`fetch`** (Dienst `tool-worker-fetch`): holt Webseiten für DeepResearch (siehe unten).
 
 Die App (Rechte, Chat, Schlüssel, Datenbank) und der Worker teilen nichts außer einem Token und einem lesenden Datenordner.
 
 ## Image
 
-`tool_worker/Dockerfile`: `python:3.14-slim-bookworm`, rund 1 GB. Enthalten sind pandas, numpy, openpyxl, **duckdb, scipy, statsmodels, plotly**, FastAPI/Uvicorn, die SQL-Treiber (psycopg, pymysql, pymssql, sqlalchemy, sqlglot) und **LibreOffice Writer** mit metrikgleichen Schriften (Liberation, Carlito, Caladea, DejaVu). Entfernt sind die `tests`-Ordner der Pakete sowie Galerie und Vorlagen von LibreOffice. Alpine ist nicht möglich (musl: für NumPy/SciPy/DuckDB/psycopg-binary/pymssql gibt es unter Python 3.14 keine fertigen Wheels), vorkompilierte `.pyc` würden das Image nur vergrößern. Wheels liegen für amd64 und arm64 vor. Nach jedem Update dieser Pakete oder des Dockerfiles: `docker compose build tool-worker`.
+`tool_worker/Dockerfile`: `python:3.14-slim-bookworm`, rund 1 GB. Enthalten sind pandas, numpy, openpyxl, **duckdb, scipy, statsmodels, plotly**, **httpx und trafilatura** (Abruf), FastAPI/Uvicorn, die SQL-Treiber (psycopg, pymysql, pymssql, sqlalchemy, sqlglot) und **LibreOffice Writer** mit metrikgleichen Schriften (Liberation, Carlito, Caladea, DejaVu). Entfernt sind die `tests`-Ordner der Pakete sowie Galerie und Vorlagen von LibreOffice. Alpine ist nicht möglich (musl: für NumPy/SciPy/DuckDB/psycopg-binary/pymssql gibt es unter Python 3.14 keine fertigen Wheels), vorkompilierte `.pyc` würden das Image nur vergrößern. Wheels liegen für amd64 und arm64 vor. Nach jedem Update dieser Pakete oder des Dockerfiles: `docker compose build tool-worker`.
 
 ## Sicherheitsmodell
 
@@ -120,3 +121,31 @@ Körper: `{"connection": {dialect, host, port, instance, database, user, passwor
 Zusätzlich für das Wertverzeichnis: `POST /v1/sql/distinct` (`table`, `column`, `max_distinct`; liefert `{"values": [[wert, anzahl], ...], "too_many": bool}`, bei mehr als `max_distinct` verschiedenen Werten `too_many` ohne Werte) und `POST /v1/sql/profile` (Textspalten der freigegebenen Tabellen mit `rows`, `distinct`, `non_null`). Beide laufen durch dieselbe SQL-Prüfung; `max_distinct` wird auf `TOOL_WORKER_MAX_DISTINCT` (100000) gekappt.
 
 Umgebung (Rolle sql): `TOOL_WORKER_ROLE=sql`, `TOOL_WORKER_SQLITE_DIR` (Standard `/sqlite`, lesend), `TOOL_WORKER_MAX_ROWS` (1000), `TOOL_WORKER_MAX_SQL_TIMEOUT_S` (60). Einstellungen der App (DB): `SQL_WORKER_URL`, `SQL_ROW_LIMIT`, `SQL_TIMEOUT_S`, `SQL_MAX_CELL_CHARS`, `SQL_PROMPT`. Siehe `docs/sql-knowledge.md`.
+
+## Rolle `fetch` (DeepResearch)
+
+Dritter Dienst `tool-worker-fetch` (`TOOL_WORKER_ROLE=fetch`). Er bedient nur `POST /v1/fetch`; die anderen Rollen antworten dort 404, er selbst auf `/v1/pandas`, `/v1/office/*` und `/v1/sql/*` ebenso. Er hängt als einziger Dienst im Netz `fetch-worker-net`: Ausgang ins Internet, aber kein Weg zu Postgres, Qdrant, Redis, den anderen Workern oder der App-Oberfläche. Die App ruft nie selbst fremde Adressen ab.
+
+Körper: `{"url": "https://…", "limits": {"timeout_s": 15, "max_chars": 200000}}`. Antwort `200`:
+
+```json
+{"ok": true, "url": "…", "final_url": "…", "domain": "…", "title": "…", "author": null, "published": "2026-03-01",
+ "language": "de", "http_status": 200, "content_type": "text/html", "markdown": "…", "truncated": false,
+ "content_hash": "<sha256 des Markdowns>"}
+```
+
+Nicht abrufbare Seiten kommen als `200 {"ok": false, "error": "…"}` (Text für das Modell, ohne interne Adressen).
+
+**Schutz (Quelle: `tool_worker/fetch.py`, Tests `tests/test_tool_worker_fetch.py`):**
+
+- Das Ziel wird selbst aufgelöst; **jede** Adresse muss öffentlich sein (nicht Loopback, privat, Link-Local, CGNAT, Multicast, Metadaten wie `169.254.169.254`/`100.100.100.200`/`fd00:ec2::254`, auch nicht als IPv4-in-IPv6, NAT64 oder 6to4). Verbunden wird auf die geprüfte Adresse (Host-Header und SNI bleiben der Hostname, das Zertifikat wird dagegen geprüft): kein zweites DNS, also kein Rebinding.
+- Nur `http`/`https` auf Port 80/443, keine Zugangsdaten in der Adresse.
+- Weiterleitungen folgt der Code selbst (höchstens 3) und prüft jedes Ziel neu.
+- Zeit (Gesamtfrist) und Größe (beim Lesen, Standard 5 MB) sind begrenzt; nur Text und HTML (kein PDF, keine Bilder). `robots.txt` wird beachtet (nicht erreichbar oder fehlend = erlaubt). Ehrlicher User-Agent `OpenKnowledgeUI-Research`.
+- Kein JavaScript: die Seite wird nicht ausgeführt, trafilatura holt nur den Haupttext (Menü, Fuß, Werbung entfallen) als Markdown samt Titel, Autor, Datum, Sprache.
+
+**Was die App zusätzlich erzwingt** (`app/agent/tools/research.py`): abgerufen wird nur, was `web_search_tool` in diesem Request geliefert hat oder der Nutzer selbst in die Nachricht geschrieben hat; es wird ausschließlich in das Knowledge geschrieben, das das Werkzeug in diesem Request selbst angelegt hat (Besitzer: der Nutzer, nicht öffentlich); höchstens `FETCH_MAX_PAGES` Seiten je Recherche. Webtext gilt als nicht vertrauenswürdig (steht in den Werkzeugbeschreibungen), und der Auszug, den das Modell sieht, läuft bei aktivem PII-Filter durch die Maskierung.
+
+Einstellungen der App (DB, *Administration › Tools*): `FETCH_WORKER_URL` (Standard `http://tool-worker-fetch:8090`), `FETCH_TIMEOUT_S` (15), `FETCH_MAX_PAGES` (15), `FETCH_MAX_CHARS` (200000). Umgebung des Workers: `TOOL_WORKER_ROLE=fetch`, `TOOL_WORKER_TOKEN`.
+
+**Ohne erreichbaren Worker** gibt es DeepResearch nicht: der Schalter im Chat ist aus, und eine Anfrage mit `research: true` wird mit „DeepResearch ist nicht verfügbar“ abgelehnt. Dasselbe gilt für die anderen Rollen: sind `tool-worker` oder `tool-worker-sql` nicht erreichbar, bekommt der Agent `run_pandas` bzw. die SQL-Werkzeuge gar nicht erst angeboten (`app/agent/toolworker/availability.py`, kurzer Zwischenspeicher von 5 s), und beim SQL-Knowledge sagt der Chat, dass die Abfrage gerade nicht möglich ist.

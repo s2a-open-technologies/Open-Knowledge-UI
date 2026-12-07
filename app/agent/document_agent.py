@@ -42,14 +42,25 @@ CONVERSATION_ONLY_HINT = (
 
 
 SQL_TOOLS = frozenset({"sql_schema", "sql_query", "sql_find_values"})
+# Nur im DeepResearch-Modus (app/agent/tools/research.py)
+RESEARCH_TOOLS = frozenset({"research_create", "research_add"})
+# Werkzeuge, die einen Worker brauchen: ohne ihn werden sie nicht angeboten (app/agent/toolworker/availability.py)
+WORKER_TOOLS = {"pandas": frozenset({"run_pandas"}), "sql": SQL_TOOLS, "fetch": RESEARCH_TOOLS}
 
 
 def select_tools(
-    tools: list, has_knowledge: bool, has_sql: bool = False, web_blocked: bool = False
+    tools: list,
+    has_knowledge: bool,
+    has_sql: bool = False,
+    web_blocked: bool = False,
+    research: bool = False,
+    workers_down: frozenset[str] = frozenset(),
 ) -> list:
     """Ohne Wissen entfallen die Wissens-Werkzeuge, ohne SQL-Quelle die SQL-Werkzeuge; Ablagen bleiben.
 
     Die Websuche entfaellt, sobald eine Datenbank-Quelle (SQL oder externe Vektordatenbank) im Chat ist.
+    Die Recherche-Werkzeuge gibt es nur im DeepResearch-Modus, und Werkzeuge eines nicht erreichbaren
+    Workers (``workers_down``) gibt es nie.
     """
     drop = set()
     if web_blocked:
@@ -58,6 +69,10 @@ def select_tools(
         drop |= KNOWLEDGE_TOOLS
     if not has_sql:
         drop |= SQL_TOOLS
+    if not research:
+        drop |= RESEARCH_TOOLS
+    for role in workers_down:
+        drop |= WORKER_TOOLS.get(role, frozenset())
     return [t for t in tools if getattr(t, "name", "") not in drop]
 
 

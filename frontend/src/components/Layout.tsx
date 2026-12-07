@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ChevronUp,
   FolderOpen,
+  Image as ImageIcon,
   KeyRound,
   Library,
   LogOut,
@@ -23,6 +24,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { AccountDialog } from "@/components/AccountDialog";
+import { ChatBackgroundDialog } from "@/components/ChatBackgroundDialog";
 import { AdminDialog, type AdminTab } from "@/components/AdminDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
@@ -94,6 +96,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const location = useLocation();
   const [deleteTarget, setDeleteTarget] = useState<ChatSession | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [backgroundOpen, setBackgroundOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminTab, setAdminTab] = useState<AdminTab>("models");
   const version = useVersion();
@@ -291,6 +294,10 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                 <KeyRound className="size-4" />
                 Passwort ändern
               </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setBackgroundOpen(true)}>
+                <ImageIcon className="size-4" />
+                Chat-Hintergrund
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
                 Darstellung
@@ -332,6 +339,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} />
+      <ChatBackgroundDialog open={backgroundOpen} onOpenChange={setBackgroundOpen} />
       {can("admin.panel") ? (
         <AdminDialog
           open={adminOpen}

@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean && rm -rf /var/lib/apt/lists/* \
     && rm -rf /usr/lib/libreoffice/share/gallery /usr/lib/libreoffice/share/template
 
-RUN pip install "pandas>=2.2" "numpy>=1.26" "openpyxl>=3.1.5" "charset-normalizer>=3.3" "duckdb>=1.4" "scipy>=1.14" "statsmodels>=0.14" "plotly>=6" "fastapi>=0.162" "uvicorn>=0.54" "pydantic>=2.12" \
+RUN pip install "pandas>=2.2" "numpy>=1.26" "openpyxl>=3.1.5" "charset-normalizer>=3.3" "duckdb>=1.4" "scipy>=1.14" "statsmodels>=0.14" "plotly>=6" "httpx>=0.28" "trafilatura>=2.1" "fastapi>=0.162" "uvicorn>=0.54" "pydantic>=2.12" \
     "sqlalchemy>=2.0" "psycopg[binary]>=3.2" "pymysql>=1.1" "pymssql>=2.3" "sqlglot>=25.0" \
     && find /usr/local/lib/python3.14/site-packages -type d \( -name tests -o -name test \) -prune -exec rm -rf {} +
 

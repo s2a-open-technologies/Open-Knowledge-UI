@@ -30,6 +30,7 @@ geparst; fehlt es, wird das Markdown notduerftig aus den alten Chunks zusammenge
 Ueberschriften).
 """
 
+import json
 import re
 import threading
 import time
@@ -201,6 +202,7 @@ def reindex_knowledge(
                     sparse,
                     uploaded_by=doc.uploaded_by,
                     uploaded_at=doc.uploaded_at,
+                    source_meta=_source_meta(doc),
                 )
             else:
                 logger.warning(f"Kein Inhalt für '{doc.filename}', wird übersprungen")
@@ -233,6 +235,15 @@ def _drop(client, collection: str) -> None:
         client.delete_collection(collection)
     except Exception as e:
         logger.warning(f"Collection '{collection}' konnte nicht gelöscht werden: {e}")
+
+
+def _source_meta(doc: UserDocument) -> dict | None:
+    """Herkunftsangaben einer Webseite (DeepResearch); sie gehoeren in jeden Chunk."""
+    try:
+        meta = json.loads(doc.source_meta) if doc.source_meta else None
+    except ValueError:
+        return None
+    return meta if isinstance(meta, dict) else None
 
 
 def _markdown_for(

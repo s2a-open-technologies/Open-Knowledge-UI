@@ -24,6 +24,7 @@ import logging
 import random
 import time
 from logging import getLogger
+from urllib.parse import urlsplit
 
 import requests
 from langchain_core.tools.structured import StructuredTool
@@ -194,7 +195,46 @@ class _SearchAbort(Exception):
     """Abbruch mit fertiger Meldung fuer das Modell."""
 
 
+MAX_RESEARCH_SEARCHES = 6
+
+
+def _research_search_limit() -> str | None:
+    """Im DeepResearch-Modus ist die Zahl der Suchen begrenzt (sonst sucht ein Modell endlos weiter)."""
+    from app.rag.retrieval import get_scope_or_none
+
+    scope = get_scope_or_none()
+    if scope is None or not scope.research.get("enabled"):
+        return None
+    scope.research["searches"] = scope.research.get("searches", 0) + 1
+    if scope.research["searches"] > MAX_RESEARCH_SEARCHES:
+        return (
+            f"Das Suchlimit der Recherche ({MAX_RESEARCH_SEARCHES} Suchen) ist erreicht. Übernimm noch geeignete "
+            "Seiten aus den bisherigen Ergebnissen mit research_add (falls noch nicht geschehen) und schreibe "
+            "dann die Antwort, ohne weitere Werkzeuge aufzurufen."
+        )
+    return None
+
+
+def _remember_urls(search_query: str, results: list) -> None:
+    """Merkt die gelieferten Adressen im Scope: nur sie darf DeepResearch abrufen (research_add)."""
+    from app.rag.retrieval import get_scope_or_none
+
+    scope = get_scope_or_none()
+    if scope is None:
+        return
+    for result in results:
+        url = str(result.get("url") or "").strip()
+        try:
+            parts = urlsplit(url)
+            usable = parts.scheme in ("http", "https") and bool(parts.hostname)
+        except ValueError:
+            usable = False
+        if usable:
+            scope.web_urls.setdefault(url, search_query)
+
+
 def _format_results(search_query: str, results: list, limit: int) -> str:
+    _remember_urls(search_query, results[:limit])
     formatted = [f"Ergebnisse für '{search_query}':\n"]
     for i, result in enumerate(results[:limit], 1):
         entry = f"{i}. **{result.get('title', 'Ohne Titel')}**\n"
@@ -228,6 +268,9 @@ def create_web_search_tool(
     ) -> str:
         """Führt Web-Suche via SearXNG durch."""
         start_time = time.time()
+        stop = _research_search_limit()
+        if stop:
+            return stop
         try:
             search_query = _mask_query(query, pii_filter_client) if pii_filter_client else query
         except _SearchAbort as e:

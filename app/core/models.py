@@ -371,6 +371,9 @@ class UserDocument(Base):
     parser_version = Column(Integer, nullable=True)
     # Wer die Datei hochgeladen hat (NULL = Altbestand/Skript)
     uploaded_by = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    # Herkunft bei Webseiten (DeepResearch) als JSON: url, title, fetched_at, content_hash ...; sie geht
+    # in jeden Chunk und bleibt beim Neu-Indexieren erhalten (NULL = normaler Upload)
+    source_meta = Column(Text, nullable=True)
 
     def __repr__(self):
         return f"<UserDocument(id={self.id}, filename='{self.filename}')>"

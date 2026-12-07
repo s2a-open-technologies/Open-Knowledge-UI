@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canChart,
+  safeHttpUrl,
   splitFigures,
   splitSources,
   splitThink,
@@ -111,5 +112,18 @@ describe("canChart", () => {
     expect(canChart([{ name: "run_pandas" }], 1)).toBe(false);
     expect(canChart([{ name: "document_search_tool" }], 0)).toBe(false);
     expect(canChart([], 0)).toBe(false);
+  });
+});
+
+describe("safeHttpUrl", () => {
+  it("lässt nur http(s) zu", () => {
+    expect(safeHttpUrl("https://example.org/a?b=1")).toBe("https://example.org/a?b=1");
+    expect(safeHttpUrl("http://example.org")).toBe("http://example.org/");
+    expect(safeHttpUrl("javascript:alert(1)")).toBeNull();
+    expect(safeHttpUrl("data:text/html,<script>")).toBeNull();
+    expect(safeHttpUrl("file:///etc/passwd")).toBeNull();
+    expect(safeHttpUrl("kein link")).toBeNull();
+    expect(safeHttpUrl(undefined)).toBeNull();
+    expect(safeHttpUrl("")).toBeNull();
   });
 });
