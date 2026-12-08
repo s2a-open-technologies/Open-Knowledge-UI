@@ -12,6 +12,7 @@ import {
 import { AdminLink } from "@/components/AdminNav";
 import { api, errorMessage } from "@/lib/api";
 import { useApiQuery } from "@/lib/useApiQuery";
+import { notifyConnectionsChanged } from "@/lib/modelChoice";
 import type { Connection } from "@/lib/types";
 
 export function AdminConnectionsPage() {
@@ -34,6 +35,7 @@ export function AdminConnectionsPage() {
         await api.post("/api/connections", values);
       }
       await load();
+      notifyConnectionsChanged(); // Modelle im Chat und in der Modellliste neu laden
     } catch (e) {
       toast.error(errorMessage(e));
       throw e;
@@ -47,6 +49,7 @@ export function AdminConnectionsPage() {
     } catch (e) {
       toast.error(errorMessage(e));
       await load();
+      notifyConnectionsChanged(); // Modelle im Chat und in der Modellliste neu laden
     }
   };
 
@@ -56,6 +59,7 @@ export function AdminConnectionsPage() {
       await api.del(`/api/connections/${deleteTarget.id}`);
       toast.success("Connection gelöscht");
       await load();
+      notifyConnectionsChanged(); // Modelle im Chat und in der Modellliste neu laden
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {

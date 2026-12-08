@@ -36,7 +36,7 @@ import { ModelConfigDialog } from "@/components/ModelConfigDialog";
 import { AdminLink } from "@/components/AdminNav";
 import { BehaviorCard } from "@/components/BehaviorCard";
 import { api, errorMessage } from "@/lib/api";
-import { notifyModelsChanged } from "@/lib/modelChoice";
+import { CONNECTIONS_CHANGED, notifyModelsChanged } from "@/lib/modelChoice";
 import { cn } from "@/lib/utils";
 import type { AccessInfo, Knowledge, ModelEntry, ModelsResponse } from "@/lib/types";
 
@@ -68,11 +68,15 @@ export function AdminModelsPage() {
   }, []);
 
   useEffect(() => {
+    // Die Admin-Seiten bleiben geöffnet im Hintergrund: neue Verbindungen sofort sehen
+    const onConnections = () => void load(true);
+    window.addEventListener(CONNECTIONS_CHANGED, onConnections);
     void load();
     api
       .get<Knowledge[]>("/api/knowledge")
       .then(setKnowledge)
       .catch((e) => console.error(e));
+    return () => window.removeEventListener(CONNECTIONS_CHANGED, onConnections);
   }, [load]);
 
   const groups = useMemo(() => {

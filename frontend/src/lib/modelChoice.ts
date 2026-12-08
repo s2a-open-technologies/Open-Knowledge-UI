@@ -4,6 +4,14 @@ export const MODEL_KEY = "rag.model";
 const DEFAULT_SEEN_KEY = "rag.model.default";
 export const MODELS_CHANGED = "rag:models-changed";
 
+export const CONNECTIONS_CHANGED = "rag:connections-changed";
+
+/** Verbindung angelegt, geändert oder gelöscht: Modellliste (Admin) und Chat laden neu. */
+export function notifyConnectionsChanged(): void {
+  window.dispatchEvent(new Event(CONNECTIONS_CHANGED));
+  notifyModelsChanged();
+}
+
 /** Meldet der geöffneten Chat-Seite, dass Modelle oder Standardmodell geändert wurden. */
 export function notifyModelsChanged(): void {
   window.dispatchEvent(new Event(MODELS_CHANGED));

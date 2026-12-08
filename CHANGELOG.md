@@ -8,6 +8,7 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Neu
 
+- **Fix: Neue Verbindung ohne Neuladen.** Nach dem Anlegen, Ändern oder Löschen einer Verbindung laden die Modellliste in der Administration und die Modellauswahl im Chat sofort neu; ein Seiten-Reload ist nicht mehr nötig.
 - Skills: Arbeitsanleitungen (Markdown) mit Textdateien speichern, im Chat mit `/` für eine Nachricht wählen, privat oder freigeben, als ZIP (`SKILL.md`) importieren und exportieren. Das Modell kann auf Wunsch einen Skill für Sie anlegen (ein Skill je Chat, gehört Ihnen). Skills mit Python-Skripten (`skill_run`) laufen isoliert im Pandas-Worker (ohne Netz, ohne Dateizugriff, nur erlaubte Module); Skripte sind standardmäßig aus und werden unter *Administration › Tools* eingeschaltet, Änderungen und Läufe stehen im Audit-Log. Prompts, Skills und Skripte sind einzeln abschaltbar.
 - Prompts: Textvorlagen mit Platzhaltern (`{{name}}`) speichern und im Chat mit `/` einfügen (Tab springt zum nächsten Platzhalter). Jeder verwaltet seine eigenen unter *Prompts*, Freigabe (nur lesen) an Gruppen und Personen oder öffentlich wie bei Knowledge (Recht `prompts.share`, Rolle Editor). Die Administration schaltet Prompts unter *Tools* ab (gespeicherte Prompts bleiben erhalten).
 - Handbücher (Benutzer, Administration, Installation) als Markdown unter `docs/handbuch/` mit Screenshots; `scripts/build-handbuch.sh` baut daraus PDFs im S2A-Layout (Pandoc + Typst in Docker). Die Release-Action baut sie bei jedem Release und hängt sie als PDF an das GitHub-Release.
