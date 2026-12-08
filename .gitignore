@@ -46,4 +46,5 @@ graphify-out/
 docs/v0.3.md
 
 # Notebooks
-*.ipynb.playwright-mcp/
+*.ipynb
+.playwright-mcp/
