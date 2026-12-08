@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, FileText, Globe, ShieldCheck, Loader2, Mic, Paperclip, Square, Telescope, TriangleAlert, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowUp, FileText, Globe, ShieldCheck, Loader2, Mic, Paperclip, Sparkles, Square, Telescope, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { KnowledgePicker } from "@/components/chat/KnowledgePicker";
 import { ModelPicker } from "@/components/chat/ModelPicker";
+import { PromptMenu } from "@/components/chat/PromptMenu";
+import { ThinkingPicker } from "@/components/chat/ThinkingPicker";
+import { filterPrompts, nextPlaceholder, slashItems, slashQuery, type PromptItem, type SlashItem } from "@/lib/prompts";
+import type { SkillItem } from "@/lib/skills";
 import { cn } from "@/lib/utils";
 import type { ChatAttachment, Knowledge, ModelEntry } from "@/lib/types";
 
@@ -27,6 +31,9 @@ interface ComposerProps {
   models: ModelEntry[];
   selectedModel: string;
   onSelectModel: (ref: string) => void;
+  /** Denkstufe für diesen Chat; leer = Einstellung des Modells */
+  thinking?: string;
+  onSelectThinking?: (level: string) => void;
   recording: boolean;
   transcribing?: boolean;
   onToggleMic: () => void;
@@ -41,6 +48,12 @@ interface ComposerProps {
   onToggleResearch?: () => void;
   /** Voraussetzungen erfüllt (Websuche am Modell, Recht, Abruf-Worker erreichbar) */
   researchAvailable?: boolean;
+  /** Gespeicherte Prompts: "/" am Anfang öffnet die Auswahl */
+  prompts?: PromptItem[];
+  /** Skills: stehen im selben "/"-Menü; ein gewählter Skill gilt, bis man ihn entfernt */
+  skills?: SkillItem[];
+  skill?: SkillItem | null;
+  onSelectSkill?: (skill: SkillItem | null) => void;
   /** PII-Filter aktiv: kleines grünes "PII". */
   piiActive?: boolean;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -123,6 +136,8 @@ export function Composer({
   models,
   selectedModel,
   onSelectModel,
+  thinking = "",
+  onSelectThinking,
   recording,
   transcribing = false,
   onToggleMic,
@@ -132,7 +147,10 @@ export function Composer({
   research = false,
   onToggleResearch,
   researchAvailable = false,
-  
+  prompts = [],
+  skills = [],
+  skill = null,
+  onSelectSkill,
   piiActive = false,
   textareaRef,
   placeholder = "Frag etwas zu deinem Wissen…",
@@ -143,6 +161,51 @@ export function Composer({
   // Position im Verlauf (null = es wird nicht geblättert) und der zuvor getippte Entwurf.
   const histIndex = useRef<number | null>(null);
   const histDraft = useRef("");
+
+  // Prompt-Menü: offen bei "/wort" am Anfang, solange es Treffer gibt und nicht mit Escape geschlossen wurde
+  const [menuIndex, setMenuIndex] = useState(0);
+  const [menuDismissed, setMenuDismissed] = useState(false);
+  const query = prompts.length + skills.length > 0 ? slashQuery(value) : null;
+  const matches = useMemo(
+    () => (query === null ? [] : filterPrompts(slashItems(prompts, skills), query)),
+    [prompts, skills, query],
+  );
+  const menuOpen = matches.length > 0 && !menuDismissed;
+  useEffect(() => {
+    setMenuIndex(0);
+    setMenuDismissed(false);
+  }, [query]);
+
+  // Setzt den Prompt-Text ein und markiert den ersten Platzhalter, damit man gleich darüber tippt
+  const pick = (p: SlashItem) => {
+    if (p.kind === "skill") {
+      // Skill gilt fuer die naechsten Nachrichten (Chip), das "/wort" verschwindet aus dem Feld
+      onSelectSkill?.(skills.find((s) => s.id === p.id) ?? null);
+      onChange("");
+      requestAnimationFrame(() => textareaRef.current?.focus());
+      return;
+    }
+    const body = p.body ?? "";
+    onChange(body);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      const ph = nextPlaceholder(body, 0);
+      if (ph) el.setSelectionRange(ph[0], ph[1]);
+      else el.setSelectionRange(body.length, body.length);
+    });
+  };
+
+  // Tab springt zum nächsten Platzhalter {{...}} hinter dem Cursor
+  const jumpPlaceholder = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    const el = e.currentTarget;
+    const ph = nextPlaceholder(el.value, el.selectionEnd);
+    if (!ph) return false;
+    e.preventDefault();
+    el.setSelectionRange(ph[0], ph[1]);
+    return true;
+  };
 
   const recall = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return;
@@ -224,6 +287,30 @@ export function Composer({
         </p>
       ) : null}
 
+      {skill ? (
+        <div className="flex flex-wrap gap-2 px-2 pb-1 pt-1">
+          <span
+            className="flex max-w-80 items-center gap-1.5 rounded-xl border border-primary/40 bg-primary/10 py-1.5 pl-2.5 pr-1.5 text-xs text-primary"
+            title={`Skill „${skill.name}“ ist für diese Nachrichten gewählt${skill.description ? `: ${skill.description}` : ""}`}
+          >
+            <Sparkles className="size-4 shrink-0" />
+            <span className="truncate">Skill: {skill.name}</span>
+            <button
+              type="button"
+              onClick={() => onSelectSkill?.(null)}
+              className="shrink-0 rounded-full p-0.5 hover:bg-primary/20"
+              aria-label="Skill entfernen"
+            >
+              <X className="size-3.5" />
+            </button>
+          </span>
+        </div>
+      ) : null}
+
+      {menuOpen ? (
+        <PromptMenu items={matches} active={menuIndex} onPick={pick} onHover={setMenuIndex} />
+      ) : null}
+
       <Textarea
         ref={textareaRef}
         value={value}
@@ -232,6 +319,25 @@ export function Composer({
           onChange(e.target.value);
         }}
         onKeyDown={(e) => {
+          if (menuOpen && !e.nativeEvent.isComposing) {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              const n = matches.length;
+              setMenuIndex((i) => (e.key === "ArrowDown" ? (i + 1) % n : (i - 1 + n) % n));
+              return;
+            }
+            if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+              e.preventDefault();
+              pick(matches[Math.min(menuIndex, matches.length - 1)]);
+              return;
+            }
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setMenuDismissed(true);
+              return;
+            }
+          }
+          if (e.key === "Tab" && !e.shiftKey && !e.nativeEvent.isComposing && jumpPlaceholder(e)) return;
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             histIndex.current = null;
@@ -282,6 +388,14 @@ export function Composer({
             models={models}
             selected={selectedModel}
             onChange={onSelectModel}
+          />
+        ) : null}
+
+        {onSelectThinking ? (
+          <ThinkingPicker
+            value={thinking}
+            modelDefault={models.find((m) => m.ref === selectedModel)?.thinking}
+            onChange={onSelectThinking}
           />
         ) : null}
 

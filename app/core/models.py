@@ -473,6 +473,63 @@ class UserSummaryFile(Base):
         return f"<UserSummaryFile(id={self.id}, filename='{self.filename}')>"
 
 
+class Prompt(Base):
+    """Gespeicherter Prompt (Textvorlage fuer den Chat, Platzhalter ``{{name}}``). Gehoert einem Nutzer."""
+
+    __tablename__ = "prompts"
+    __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_prompt_owner_name"),)
+
+    id = Column(Integer, primary_key=True)
+    owner_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # Kurzbefehl im Chat ("/name")
+    name = Column(String(60), nullable=False)
+    description = Column(String(300), nullable=False, default="")
+    body = Column(Text, nullable=False)
+    is_public = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class Skill(Base):
+    """Skill: Arbeitsanleitung (Markdown) mit optionalen Dateien und Skripten. Gehoert einem Nutzer."""
+
+    __tablename__ = "skills"
+    __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_skill_owner_name"),)
+
+    id = Column(Integer, primary_key=True)
+    owner_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name = Column(String(60), nullable=False)
+    description = Column(String(300), nullable=False, default="")
+    instructions = Column(Text, nullable=False)
+    is_public = Column(Boolean, nullable=False, default=False)
+    # steigt bei jeder Aenderung der Anweisungen oder Dateien (Nachweis, welche Fassung lief)
+    version = Column(Integer, nullable=False, default=1)
+    # Chat, in dem das Modell den Skill angelegt hat (ein Chat legt hoechstens einen an)
+    source_session = Column(String(36), nullable=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class SkillFile(Base):
+    """Datei eines Skills (Text): ``doc`` zum Nachlesen, ``script`` (.py) zum Ausfuehren im Worker."""
+
+    __tablename__ = "skill_files"
+    __table_args__ = (UniqueConstraint("skill_id", "path", name="uq_skill_file_path"),)
+
+    id = Column(Integer, primary_key=True)
+    skill_id = Column(
+        Integer, ForeignKey("skills.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    path = Column(String(200), nullable=False)
+    kind = Column(String(10), nullable=False, default="doc")
+    content = Column(Text, nullable=False, default="")
+    size = Column(Integer, nullable=False, default=0)
+
+
 class AuditLog(Base):
     """Revisionssicheres Protokoll sicherheitsrelevanter Ereignisse (Anmeldung, Verwaltung, Freigaben)."""
 

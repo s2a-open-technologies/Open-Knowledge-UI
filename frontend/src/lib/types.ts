@@ -208,6 +208,8 @@ export interface ModelEntry {
   vision?: boolean;
   // Websuche für dieses Modell wirksam (zugeschaltet und betriebsbereit)
   web_search?: boolean;
+  // Denkstufe, mit der das Modell ohne Auswahl im Chat läuft
+  thinking?: string;
 }
 
 export interface ModelsResponse {

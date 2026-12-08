@@ -1,6 +1,8 @@
 """Seitenabruf des Fetch-Workers: SSRF-Schutz, Grenzen, Extraktion, Rollentrennung."""
 
+import base64
 import functools
+import hashlib
 import socket
 
 import httpx
@@ -209,13 +211,44 @@ def test_size_limit_while_reading():
         make(handler, max_bytes=1000).get("https://example.org/")
 
 
-@pytest.mark.parametrize("kind", ["application/pdf", "image/png", "application/octet-stream", "application/zip"])
+@pytest.mark.parametrize("kind", ["image/png", "application/octet-stream", "application/zip"])
 def test_non_text_content_types_refused(kind):
     def handler(request):
         return httpx.Response(200, headers={"content-type": kind}, content=b"%PDF")
 
     with pytest.raises(fetch.FetchError, match="Inhaltstyp"):
         make(handler).get("https://example.org/datei")
+
+
+def pdf_response(body=b"%PDF-1.7 inhalt"):
+    return lambda request: httpx.Response(200, headers={"content-type": "application/pdf"}, content=body)
+
+
+def test_pdf_is_returned_untouched_with_provenance():
+    out = fetch.fetch_page(
+        "https://example.org/dokumente/F%C3%B6rder_programm.pdf", fetcher=make(pdf_response())
+    )
+    assert base64.b64decode(out["pdf"]) == b"%PDF-1.7 inhalt"
+    assert out["content_type"] == "application/pdf" and out["markdown"] == ""
+    assert out["title"] == "Förder programm" and out["domain"] == "example.org"
+    assert out["content_hash"] == hashlib.sha256(b"%PDF-1.7 inhalt").hexdigest()
+
+
+def test_pdf_must_look_like_a_pdf():
+    with pytest.raises(fetch.FetchError, match="kein gültiges PDF"):
+        make(pdf_response(b"<html>nope</html>")).get("https://example.org/a.pdf")
+
+
+def test_pdf_has_its_own_size_limit():
+    with pytest.raises(fetch.FetchError, match="zu groß"):
+        make(pdf_response(b"%PDF-" + b"x" * 5000), max_pdf_bytes=1000).get("https://example.org/a.pdf")
+    # groesser als das Textlimit, aber unter dem PDF-Limit: erlaubt
+    assert make(pdf_response(b"%PDF-" + b"x" * 5000), max_bytes=1000).get("https://example.org/a.pdf")["pdf"]
+
+
+def test_pdf_over_private_address_is_still_refused():
+    with pytest.raises(fetch.FetchError):
+        make(pdf_response()).get("http://127.0.0.1/a.pdf")
 
 
 def test_http_error_status():

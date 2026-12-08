@@ -14,6 +14,8 @@
   --rag-surface: #ffffff; /* #ffffff: cards / composer */
   --rag-surface-subtle: #F1F3F1; /* #f9f9f9: app background / sidebar */
   --rag-surface-muted: #BE4D1B; /* #ececec: hover / user bubble */
+  /* Neutrale Flaeche (Code, Tabellenkopf, Chips mit dunkler Schrift); surface-muted ist hell die Akzentfarbe */
+  --rag-neutral: #ececec;
   --rag-hover: #e3ece7; /* Maus-Hover: helles Gruengrau passend zur Seitenleiste */
   --rag-primary: #0d0d0d; /* #0d0d0d: buttons / accent (black) */
   --rag-primary-soft: #383838; /* #383838: hover light */
@@ -45,6 +47,7 @@
   --rag-surface: #303030; /* #303030: cards / composer */
   --rag-surface-subtle: #212121; /* #212121: app background */
   --rag-surface-muted: #2f2f2f; /* #2f2f2f: hover / user bubble */
+  --rag-neutral: #2f2f2f;
   --rag-hover: #3a4642; /* Maus-Hover: dunkles Gruengrau passend zur Seitenleiste */
   --rag-primary: #ececec; /* #ececec: buttons / accent (light) */
   --rag-primary-soft: #ffffff; /* #ffffff: hover dark */
@@ -73,6 +76,7 @@
   --color-surface: var(--rag-surface);
   --color-surface-subtle: var(--rag-surface-subtle);
   --color-surface-muted: var(--rag-surface-muted);
+  --color-neutral: var(--rag-neutral);
   --color-hover: var(--rag-hover);
   --color-primary: var(--rag-accent);
   --color-primary-soft: var(--rag-accent-soft);
@@ -262,7 +266,7 @@
   margin: 1rem 0;
 }
 .rag-prose code {
-  background: var(--rag-surface-muted);
+  background: var(--rag-neutral);
   padding: 0.15rem 0.4rem;
   border-radius: 4px;
   font-size: 0.9em;
@@ -408,7 +412,7 @@
   padding: 0.125rem;
   border-radius: 8px;
   border: 1px solid var(--rag-border);
-  background: var(--rag-surface-muted);
+  background: var(--rag-neutral);
   color: var(--rag-secondary);
 }
 .rag-table:hover .rag-table-actions,
@@ -446,7 +450,7 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--rag-surface-muted);
+  background: var(--rag-neutral);
   font-size: 0.75rem;
   font-weight: 600;
   white-space: nowrap;

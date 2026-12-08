@@ -31,6 +31,8 @@ ROUTERS = (
     "models",
     "admin",
     "retrieval",
+    "prompts",
+    "skills",
 )
 
 

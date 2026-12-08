@@ -306,6 +306,11 @@ def delete_user(user_id: int, actor_id: int, actor: dict | None = None) -> list[
         db.query(AuditLog).filter_by(actor_user_id=user_id).update(
             {AuditLog.actor_user_id: None}, synchronize_session=False
         )
+        from app.skills.prompts import delete_user_prompts
+        from app.skills.skills import delete_user_skills
+
+        delete_user_prompts(db, user_id)
+        delete_user_skills(db, user_id)
         user_uuid = u.uuid
         db.delete(u)
         db.commit()

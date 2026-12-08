@@ -20,7 +20,7 @@
 
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 
 class SessionOut(BaseModel):
@@ -58,6 +58,20 @@ class ChatMessage(BaseModel):
     # Letztes Frage-Antwort-Paar der Session ersetzen ("Neu erzeugen")
     regenerate: bool = False
     research: bool = False  # DeepResearch-Modus (Websuche -> eigenes Knowledge)
+    # Denkstufe nur fuer diese Frage (none/low/medium/high/max); leer = so, wie das Modell eingestellt ist
+    thinking: str | None = None
+    # Gewaehlter Skill (ID) fuer diese Nachricht; leer = keiner
+    skill: int | None = None
+
+    @field_validator("thinking")
+    @classmethod
+    def _thinking_level(cls, value):
+        from app.llm.connections import THINKING_LEVELS
+
+        value = (value or "").strip().lower() or None
+        if value is not None and value not in THINKING_LEVELS:
+            raise ValueError(f"Denkstufe muss eines von {', '.join(THINKING_LEVELS)} sein")
+        return value
 
 
 class StopRequest(BaseModel):

@@ -27,6 +27,10 @@ Einrichten (Admin, Detailseite der SQL-Quelle › *Wertverzeichnis*): **Spalten 
 
 **Datenschutz:** Das Verzeichnis liegt in der App-Datenbank (`sql_values`) und enthält die Werte der gewählten Spalten im Klartext. Wähle keine Personenspalten. Mit PII-Filter werden die Treffer vor dem Modell wie Abfrageergebnisse maskiert.
 
+## Diagramme aus SQL-Ergebnissen
+
+Mit `sql_chart` führt das Modell eine Abfrage aus und zeichnet das Ergebnis in einem Aufruf als interaktives Plotly-Diagramm (Balken, Linien, Torte …). Die Abfrage durchläuft dieselben Prüfungen, Limits und die gleiche Maskierung wie `sql_query`. Die Ergebniszeilen gehen direkt an den Pandas-Worker (`POST /v1/pandas` mit `table`, siehe `docs/tool-worker-api.md`), nicht an das Modell; es sieht nur den Satz „Diagramm 1 … wurde angezeigt“. Das Werkzeug gibt es nur, wenn **SQL-Worker und Pandas-Worker** erreichbar sind.
+
 ## Sicherheit
 
 Drei Schichten im Worker (`tool_worker/`), keine davon verlässt sich auf die andere:
@@ -47,5 +51,5 @@ Der Worker läuft nicht als root, mit schreibgeschütztem Dateisystem und ohne Z
 - Kein Zeilenfilter pro Nutzer: wer die Datenbank nutzen darf, sieht alle freigegebenen Tabellen und Spalten. Trenne bei Bedarf über Datenbank-Benutzer oder Tabellenfreigabe.
 - Das Wertverzeichnis ist eine Momentaufnahme: neue oder gelöschte Werte erscheinen erst nach einem erneuten Aufbau (die Zahlen aus `sql_query` sind immer aktuell). Die Suche kennt keine Synonyme (Stuhl ≠ Sessel).
 - Die Tabellenprüfung vergleicht Namen ohne Schema; gleichnamige Tabellen in mehreren Schemas lassen sich so nicht unterscheiden.
-- Das Passwort liegt wie andere Schlüssel unverschlüsselt in der App-Datenbank und geht per internem HTTP an den Worker. Die API gibt es nie zurück.
+- Das Passwort liegt wie andere Schlüssel verschlüsselt (Fernet, `ENCRYPTION_KEY`) in der App-Datenbank und geht per internem HTTP an den Worker. Die API gibt es nie zurück.
 - Getestet gegen echte Server: PostgreSQL 17, MariaDB 11, SQL Server 2022 (Standardinstanz), SQLite. Eine **benannte** SQL-Server-Instanz wurde nicht gegen einen echten Server geprüft.

@@ -21,11 +21,13 @@ formuliert.
    dem LLM im Tool-Ergebnis als `[n] Quelle: …` mitgegeben; der Prompt verlangt, jede Aussage aus
    Dokumenten **im Satz** mit `[n]` zu belegen.
 3. Der Chat streamt Events über einen **WebSocket**: `token`, `reasoning`, `reasoning_new`, `tool_start`,
-   `tool_end`, `tool_result`, `source_list`, `warning`, `compaction`, `done`, `error`.
+   `tool_end`, `tool_result`, `tool_figure`, `knowledge_created`, `source_list`, `warning`,
+   `compaction`, `done`, `error`.
    `source_list` kommt **nach jedem Tool-Ende** und enthält nur die seit dem letzten Mal neuen
    Quellen.
-4. Gespeichert wird die Assistenten-Antwort als Markdown mit drei angehängten Blöcken:
-   ` thinking…</think>` (optional, vorne), `<tools>[…]</tools>`, `<sources>[…]</sources>` (hinten).
+4. Gespeichert wird die Assistenten-Antwort als Markdown mit angehängten Blöcken:
+   ` thinking…</think>` (optional, vorne), `<tools>[…]</tools>`, `<sources>[…]</sources>` und, wenn
+   Diagramme entstanden sind, `<figures>[…]</figures>` (ganz hinten).
    Beim Laden der Historie parst das Frontend diese Blöcke wieder auseinander.
 5. Das Frontend rendert die Antwort als Markdown und verwandelt **bekannte** `[n]`-Marker in
    klickbare Superscript-Chips. Ein Klick öffnet die Quellenliste, scrollt zur Quelle und hebt sie
@@ -69,7 +71,10 @@ formuliert.
   "page_start": 2,                            // nur PDF, nur wenn bekannt
   "page_end": 2,
   "parser_version": "…",
-  "splitter_version": "…"
+  "splitter_version": "…",
+  // nur bei Seiten aus DeepResearch (source_type "web"):
+  "web_url": "…", "web_title": "…", "web_domain": "…", "web_fetched_at": "…", "web_content_hash": "…",
+  "research_session": "…"
 }
 ```
 
@@ -139,7 +144,8 @@ mitgelieferte empfohlene Konfiguration („Standard“):
 ```
 
 Varianten: „Gründlich“ (zusätzlich Multi-Query, `final_k 6`) und „Schnell“ (ohne Reranking).
-Der Reranker ist global (`bge-reranker-base`), im Profil steht nur `"default"`.
+Der Reranker ist global (*Administration › Einlesen & Modelle*, Standard `bge-reranker-base`, auch
+per TEI/Infinity möglich), im Profil steht nur `"default"`.
 
 > Diese Defaults wurden auf einem deutschen Testkorpus gemessen. Ohne Neumessung nicht ändern.
 
@@ -253,10 +259,14 @@ Details:
 
 1. Nachricht prüfen, Session laden/erstellen, ggf. letztes Frage-Antwort-Paar für „Neu erzeugen“
    entfernen.
-2. Warten, bis das Embedding-Modell geladen ist (`wait_for_resources`).
+2. Warten, bis die Grundausstattung der App bereit ist (`wait_for_resources`). Embedding- und
+   Reranking-Modelle werden **nicht** vorab geladen, sondern beim ersten Gebrauch
+   (`app/rag/models_runtime.py`); bei TEI oder Infinity nie.
 3. Modell auflösen (`resolve_model`), Zugriff prüfen (`can_use_model`), Tools zusammenstellen.
 4. Verlauf laden: gespeicherte Zusammenfassung + alle Nachrichten danach, neue Frage anhängen.
 5. Scope bestimmen (Wissensauswahl ∩ Leserechte, lesbares Modell-Wissen als Basis, SQL separat).
+   Im DeepResearch-Modus (`research: true`) kommen die Recherche-Werkzeuge dazu (`_start_research`);
+   eine Folgefrage im selben Chat setzt das Knowledge dieses Chats fort, statt ein neues anzulegen.
 6. Hinweise an die **letzte Nutzernachricht** anhängen (nicht in den Systemprompt, damit der
    Agent-Cache stabil bleibt): Anhänge, Inhaltsverzeichnis (nur wenn klein), SQL-Hinweise.
 7. Compaction (falls Budget überschritten) und PII-Maskierung des **ganzen** Kontexts in einem
@@ -277,7 +287,8 @@ Ohne Wissen und ohne Anhänge werden die Wissens-Tools entfernt und ein
   3. modellspezifischer Zusatz (Brand Voice).
 - Die für die UI entscheidenden Prompt-Regeln:
   - Dokumentenfrage → `document_search_tool`, Datenanalyse → `list_files` → `preview_data` →
-    `run_pandas`.
+    `run_pandas` (auch Diagramme, Plotly); bei SQL-Knowledge `sql_schema` → `sql_query`, Diagramme
+    dort mit `sql_chart`. Diagramme aus Zeichen (Balken, Sparklines) sind verboten.
   - Nur Tool-Ergebnisse verwenden (keine Halluzination).
   - **„Belege jede Aussage aus Dokumenten direkt im Satz mit der Nummer der Fundstelle in eckigen
     Klammern, genau wie in den Suchergebnissen (z. B. ‚Die Kaution beträgt drei Monatsmieten
@@ -291,7 +302,8 @@ Client → Server:
 
 ```jsonc
 {"type":"message","stream_id":"<uuid>","message":"…","session_id":null,
- "knowledge_ids":["<uuid>", "…"] | null,"attachment_ids":["…"],"model":"clone:3","regenerate":false}
+ "knowledge_ids":["<uuid>", "…"] | null,"attachment_ids":["…"],"model":"clone:3","regenerate":false,
+ "research":false}
 {"type":"stop","stream_id":"<uuid>"}
 ```
 
@@ -307,6 +319,8 @@ Server → Client (jeder Frame trägt `stream_id`):
 | `{"tool_start":"name"}` | Toolname | Tool-Pille „läuft…“ |
 | `{"tool_end":"name"}` | Toolname | Tool-Pille „abgeschlossen“ |
 | `{"tool_result":{"name","output","input"}}` | Strings | Ergebnis für den Toggle (live unmaskiert) |
+| `{"tool_figure":{data,layout}}` | Plotly-Figur | Diagramm aus `run_pandas`/`sql_chart`; das Modell sieht es nie |
+| `{"knowledge_created":{id,name}}` | Objekt | DeepResearch hat ein Knowledge angelegt (Frontend wählt es aus) |
 | `{"source_list":[{…}]}` | Quellenobjekte | **nur neue** Quellen seit dem letzten Event |
 | `{"warning":"…"}` | Text | z. B. externe Quelle nicht erreichbar |
 | `{"compaction":{…}}` | Objekt | Verlauf wurde zusammengefasst |
@@ -330,6 +344,8 @@ Nur nach `done` gespeichert. Aufbau:
 
 <sources>[{"n":1,"filename":"…","knowledge":"…","collection":"…","score":0.73,
            "section":3,"headers":["…"],"page":"Seite 2","snippet":"…"}]</sources>
+
+<figures>[{"data":[…],"layout":{…}}]</figures>      (nur bei Diagrammen)
 ```
 
 Regeln:
@@ -342,6 +358,12 @@ Regeln:
   `</` wird zu `<\/` escaped.
 - `<sources>` enthält die komplette Quellenliste mit `n`, `filename`, `knowledge`, `score`,
   `section`, `headers`, `page`, `snippet` (und `collection`).
+- `<figures>` steht ganz am Ende (Plotly-JSON, je Figur höchstens 4 MB) und wird wie der Rest der
+  Nachricht verschlüsselt gespeichert; das Modell bekommt es beim History-Laden nicht zu sehen.
+- Im DeepResearch-Modus nimmt `research_add` jede übernommene Seite als Quelle in `scope.sources` auf und nennt dem Modell die Nummer („als Quelle [n]“); nur so sind die `[n]` im Text anklickbar.
+- Quellen aus DeepResearch tragen zusätzlich `url`, `web_title`, `domain`, `fetched_at` (Link statt
+  „Seite ansehen“). Quellen aus Chat-Anhängen haben nie `file_group_id` (keine Seitenvorschau, das
+  Original wird nicht aufbewahrt).
 - Beim History-Laden schneidet die Compaction diese Blöcke für das Modell wieder ab; das Frontend
   parst sie.
 
@@ -492,6 +514,9 @@ Label-Mapping (muss gepflegt werden, sonst Rohname):
 | `sql_schema` | Datenbank-Schema | Database |
 | `sql_query` | Datenbankabfrage | Database |
 | `sql_find_values` | Wertesuche | Search |
+| `sql_chart` | Datenbank-Diagramm | BarChart3 |
+| `research_create` | Recherche anlegen | Database |
+| `research_add` | Seite übernehmen | Globe |
 | `list_summaries` | Ablagen auflisten | List |
 | `read_summary` | Ablage lesen | Table |
 | `write_summary` | Ablage speichern | FileText |
@@ -645,6 +670,8 @@ type ToolCall = { name: string; status: "running" | "done" };
 | WebSocket-Transport | `app/api/chat.py` |
 | Agent und Basis-Prompt | `app/agent/document_agent.py` |
 | Dokumentensuche-Tool | `app/agent/tools/custom_tools.py` |
+| DeepResearch-Werkzeuge | `app/agent/tools/research.py` |
+| SQL-Werkzeuge (inkl. `sql_chart`) | `app/knowledge/sql/tools.py` |
 | Chat-Seite (Zustand, Senden, Retry) | `frontend/src/pages/ChatPage.tsx` |
 | Event-Mapping | `frontend/src/lib/chatStream.ts`, `frontend/src/lib/chatSocket.ts` |
 | Nachricht, Quellen, Tools, Reasoning | `frontend/src/components/chat/Message.tsx` |

@@ -15,6 +15,8 @@ import {
   Monitor,
   Moon,
   MessageSquare,
+  BookText,
+  Sparkles,
   NotebookText,
   Plus,
   ShieldCheck,
@@ -43,6 +45,8 @@ import { useIngestion } from "@/context/IngestionContext";
 import { useSessions } from "@/context/SessionsContext";
 import { roleLabel } from "@/lib/roles";
 import { useVersion } from "@/lib/useVersion";
+import { usePrompts } from "@/lib/usePrompts";
+import { useSkills } from "@/lib/useSkills";
 import type { ChatSession } from "@/lib/types";
 
 function IngestionBadge() {
@@ -60,7 +64,7 @@ const itemClass = (active: boolean) =>
   cn(
     "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors",
     active
-      ? "bg-surface-muted font-medium text-foreground"
+      ? "bg-neutral font-medium text-foreground"
       : "text-foreground hover:bg-hover",
   );
 
@@ -89,6 +93,8 @@ function groupSessions(list: ChatSession[]): { label: string; items: ChatSession
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { logout, user, can } = useAuth();
+  const prompts = usePrompts();
+  const skills = useSkills();
   const { pref, setPref } = useTheme();
   const { sessions, archived, remove, setArchived } = useSessions();
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -214,6 +220,30 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <NotebookText className="size-4" />
           Knowledge
         </NavLink>
+        {prompts.enabled ? (
+          <NavLink
+            to="/prompts"
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              cn(itemClass(isActive), isActive && "bg-side-tint")
+            }
+          >
+            <BookText className="size-4" />
+            Prompts
+          </NavLink>
+        ) : null}
+        {skills.enabled ? (
+          <NavLink
+            to="/skills"
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              cn(itemClass(isActive), isActive && "bg-side-tint")
+            }
+          >
+            <Sparkles className="size-4" />
+            Skills
+          </NavLink>
+        ) : null}
       </div>
 
       <p className="px-5 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">

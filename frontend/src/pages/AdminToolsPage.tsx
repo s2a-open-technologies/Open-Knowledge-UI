@@ -19,6 +19,7 @@ interface ToolsOverview {
   stt: { base_url: string; model: string; mode: string; enabled: boolean; has_key: boolean };
   search: { url: string; categories: string; allow_unmasked: boolean };
   pii: { url: string; enabled: boolean; has_key: boolean; timeout_s?: number; max_chars?: number };
+  library?: { prompts_enabled: boolean; skills_enabled: boolean; skill_scripts_enabled: boolean };
   web_search_available: boolean;
   web_search_masked: boolean;
 }
@@ -70,6 +71,7 @@ export function AdminToolsPage() {
   const [stt, setStt] = useState({ base_url: "", model: "", mode: "auto", enabled: true, api_key: "" });
   const [search, setSearch] = useState({ url: "", categories: "general", allow_unmasked: false });
   const [pii, setPii] = useState({ url: "", enabled: true, api_key: "", timeout_s: 10, max_chars: 12000 });
+  const [library, setLibrary] = useState({ prompts_enabled: true, skills_enabled: true, skill_scripts_enabled: false });
   const [testing, setTesting] = useState<Kind | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -77,6 +79,11 @@ export function AdminToolsPage() {
     setData(d);
     setStt({ base_url: d.stt.base_url, model: d.stt.model, mode: d.stt.mode || "auto", enabled: d.stt.enabled ?? true, api_key: "" });
     setSearch({ url: d.search.url, categories: d.search.categories, allow_unmasked: d.search.allow_unmasked });
+    setLibrary({
+      prompts_enabled: d.library?.prompts_enabled ?? true,
+      skills_enabled: d.library?.skills_enabled ?? true,
+      skill_scripts_enabled: d.library?.skill_scripts_enabled ?? false,
+    });
     setPii({ url: d.pii.url, enabled: d.pii.enabled, api_key: "", timeout_s: d.pii.timeout_s ?? 10, max_chars: d.pii.max_chars ?? 12000 });
   };
 
@@ -95,7 +102,7 @@ export function AdminToolsPage() {
   const save = async () => {
     setSaving(true);
     try {
-      apply(await api.put<ToolsOverview>("/api/admin/tools", { stt, search, pii }));
+      apply(await api.put<ToolsOverview>("/api/admin/tools", { stt, search, pii, library }));
       toast.success("Gespeichert");
     } catch (e) {
       toast.error(errorMessage(e));
@@ -324,6 +331,36 @@ Antwort:  {"filtered": "Schreibe [NAME_1]",
             />
           </div>
         </ToolCard>
+
+        <Card>
+          <CardContent className="space-y-3 p-4">
+            <div>
+              <h2 className="font-semibold">Prompts und Skills</h2>
+              <p className="text-sm text-muted-foreground">
+                Gespeicherte Textvorlagen und Arbeitsanleitungen, die Nutzer im Chat mit „/“ einfügen bzw. wählen und freigeben können.
+              </p>
+            </div>
+            <SettingRow label="Prompts anbieten" hint={<>Aus: Die Seite „Prompts“ und das „/“-Menü verschwinden, die Schnittstelle antwortet nicht mehr. Gespeicherte Prompts bleiben erhalten.</>}>
+              <Switch
+                checked={library.prompts_enabled}
+                onCheckedChange={(v) => setLibrary({ ...library, prompts_enabled: v })}
+              />
+            </SettingRow>
+            <SettingRow label="Skills anbieten" hint={<>Aus: Die Seite „Skills“ verschwindet, im Chat lassen sich keine Skills mehr wählen und das Modell legt keine an. Gespeicherte Skills bleiben erhalten.</>}>
+              <Switch
+                checked={library.skills_enabled}
+                onCheckedChange={(v) => setLibrary({ ...library, skills_enabled: v })}
+              />
+            </SettingRow>
+            <SettingRow label="Skripte in Skills erlauben" hint={<>Skripte (Python) laufen im Pandas-Worker ohne Netz, in einer Sandbox. Nur Rollen mit dem Recht „Skripte in Skills pflegen“ können sie anlegen. Aus: Skripte werden weder gespeichert noch ausgeführt.</>}>
+              <Switch
+                checked={library.skill_scripts_enabled}
+                disabled={!library.skills_enabled}
+                onCheckedChange={(v) => setLibrary({ ...library, skill_scripts_enabled: v })}
+              />
+            </SettingRow>
+          </CardContent>
+        </Card>
 
         <div className="flex justify-end">
           <Button onClick={() => void save()} disabled={saving}>

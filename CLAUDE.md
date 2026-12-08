@@ -15,7 +15,7 @@ TEST_DATABASE_URL=postgresql+psycopg://... # run the suite against Postgres inst
 
 uvx ruff check --select F app tests tool_worker alembic    # no [tool.ruff] config; CI only prints statistics
 cd frontend && npx tsc -b --noEmit && npm run build         # builds into app/static (not committed)
-alembic upgrade head                                        # latest revision: see alembic/versions (0044 at time of writing)
+alembic upgrade head                                        # latest revision: see alembic/versions (0047 at time of writing)
 
 docker compose up -d --build        # needs TOOL_WORKER_TOKEN in .env; -f docker-compose.cpu.yml for no-GPU/ARM
 docker compose build tool-worker    # after changing tool_worker/ deps (image ~1 GB: LibreOffice, SciPy, statsmodels, DuckDB, Plotly)
@@ -35,6 +35,7 @@ python run_mac.py                   # macOS: app native, helpers + workers in Do
 ## Rules
 
 - Never commit, tag or push without an explicit yes for that action. No `Co-Authored-By` trailer in commits. Force-pushes are blocked by the sandbox: prepare a script and let the user run it with `!`.
+- Handbücher: Markdown in `docs/handbuch/<benutzer|administration|installation>/`, Bilder in `docs/handbuch/bilder/`; `bash scripts/build-handbuch.sh docs/handbuch/*/handbuch.md` baut die PDFs, die Release-Action hängt sie an jedes Release. Bei UI-Änderungen Text und Screenshots (`docs/handbuch/screenshots.md`) nachziehen.
 - Add every user-visible change to `CHANGELOG.md` under `[Unreleased]` (German); the release is cut with `scripts/release.py`.
 - The project is called **Open Knowledge UI** (slug `open-knowledge-ui`, GitHub `s2a-open-technologies/Open-Knowledge-UI`); the old names are gone everywhere, including the default Qdrant collection `open_knowledge_ui`.
 - UI text, error messages and docs are German. Name no function in `app/` starting with `test_`. Migrations must be Postgres-safe and idempotent.

@@ -22,6 +22,8 @@ export interface ChatStreamEvent {
   tool_figure?: import("@/components/chat/PlotlyFigure").FigureSpec;
   // DeepResearch hat ein neues Knowledge angelegt (gehört dem Nutzer)
   knowledge_created?: { id: string; name: string };
+  // Das Modell hat auf Wunsch einen Skill angelegt (gehört dem Nutzer)
+  skill_created?: { id: number; name: string };
   sources?: string;
   source_list?: import("@/components/chat/Message").SourceInfo[];
   warning?: string;
@@ -41,6 +43,10 @@ export interface ChatRequest {
   regenerate?: boolean;
   /** DeepResearch: Websuche, Seiten abrufen und daraus ein eigenes Knowledge anlegen */
   research?: boolean;
+  /** Denkstufe nur für diese Frage (none/low/medium/high/max); weggelassen = Einstellung des Modells */
+  thinking?: string;
+  /** Gewählter Skill (ID) für diese Nachricht */
+  skill?: number;
 }
 
 /** Wie eine Antwort endete: fertig, mit Fehler oder abgebrochen (Stopp oder Verbindung weg). */

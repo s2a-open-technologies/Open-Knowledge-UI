@@ -58,14 +58,16 @@ function BriefList({ items }: { items: Brief[] }) {
   );
 }
 
-function StageView({ stage }: { stage: TraceStage }) {
+export function StageView({ stage }: { stage: TraceStage }) {
   const s = stage as Record<string, unknown>;
   const lists = (["candidates", "result", "results"] as const).filter(
     (k) => Array.isArray(s[k]) && (s[k] as unknown[]).length > 0,
   );
   const error = (s.error ?? s.errors) as string | string[] | undefined;
   const warnings = s.warnings as string[] | undefined;
-  const queries = s.queries as string[] | undefined;
+  // Query-Enhancement liefert die Fragen als Liste, die Suchstufe nur deren Anzahl (Zahl)
+  const queries = Array.isArray(s.queries) ? (s.queries as string[]) : undefined;
+  const queryCount = typeof s.queries === "number" ? s.queries : undefined;
 
   return (
     <details className="rounded-lg border border-border-base px-3 py-2" open={stage.stage === "final"}>
@@ -87,6 +89,7 @@ function StageView({ stage }: { stage: TraceStage }) {
             </ul>
           </div>
         ) : null}
+        {queryCount !== undefined ? <p>Suchfragen: {queryCount}</p> : null}
         {s.per_collection ? (
           <p>
             Treffer je Collection:{" "}

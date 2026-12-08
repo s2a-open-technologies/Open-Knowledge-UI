@@ -68,7 +68,7 @@ class ToolWorkerClient:
 
     def run_pandas(
         self,
-        file: str,
+        file: str | None,
         code: str,
         *,
         timeout_s: float,
@@ -76,12 +76,14 @@ class ToolWorkerClient:
         max_output_chars: int,
         extra_files: list[str] | None = None,
         figures_out: list | None = None,
+        table: dict | None = None,
     ) -> str:
+        """Auswertung einer Datei im Datenordner oder (``table``: columns + rows) einer mitgeschickten Tabelle."""
         status, body = self._call(
             "POST",
             "/v1/pandas",
             {
-                "file": file,
+                **({"table": table} if table is not None else {"file": file}),
                 "code": code,
                 **({"extra_files": extra_files} if extra_files else {}),
                 "limits": {
@@ -107,6 +109,42 @@ class ToolWorkerClient:
             if body.get("ok")
             else (body.get("error") or "FEHLER: unbekannt")
         )
+
+    def run_skill(
+        self,
+        code: str,
+        files: dict[str, str],
+        args: dict,
+        *,
+        timeout_s: float,
+        memory_mb: int,
+        max_output_chars: int,
+    ) -> dict:
+        """Skript eines Skills ausfuehren: ``{"ok", "output", "files": [{name, content}]}`` oder ``{"ok": False, "error"}``."""
+        status, body = self._call(
+            "POST",
+            "/v1/skill/run",
+            {
+                "code": code,
+                "files": files,
+                "args": args,
+                "limits": {
+                    "timeout_s": timeout_s,
+                    "memory_mb": memory_mb,
+                    "max_output_chars": max_output_chars,
+                },
+            },
+            timeout_s + NETWORK_MARGIN_S,
+        )
+        if status == 401:
+            raise ToolWorkerUnavailable(
+                "Der Tool-Worker lehnt die Zugangsdaten ab (TOOL_WORKER_TOKEN prüfen)."
+            )
+        if status in (400, 413) or not isinstance(body, dict):
+            return {"ok": False, "error": "FEHLER: Der Worker hat das Skript abgelehnt (zu groß oder ungültig)."}
+        if status != 200:
+            raise ToolWorkerUnavailable("Der Tool-Worker meldet einen Fehler.")
+        return body
 
     def sql(self, action: str, payload: dict, timeout: float) -> dict:
         status, body = self._call("POST", f"/v1/sql/{action}", payload, timeout)

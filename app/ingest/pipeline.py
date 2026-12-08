@@ -22,6 +22,7 @@ Document ingestion
 
 # Standard library
 import glob
+import json
 import logging
 import os
 import shutil
@@ -281,6 +282,8 @@ class DocumentIngestion:
         files_dir: str | None = None,
         embedding_spec=None,
         attachment_markdown_dir: str | None = None,
+        uploader_id: int | None = None,
+        document_source_meta: dict | None = None,
     ):
         """
         Args:
@@ -294,6 +297,8 @@ class DocumentIngestion:
             embedding_spec: Modell fuer die Vektoren (Standard: das des Knowledge).
             attachment_markdown_dir: Chat-Anhaenge: hier wird das Markdown abgelegt
                 (``self.last_markdown_path``), sonst nirgends.
+            uploader_id: Hochladender, wenn es keine Begleitdatei im Eingang gibt (DeepResearch).
+            document_source_meta: Herkunftsangaben, die am Dokument-Eintrag gespeichert werden.
         """
         from app.knowledge.service import get_knowledge, knowledge_paths
 
@@ -318,6 +323,8 @@ class DocumentIngestion:
         )
         self.track_documents = track_documents
         self.attachment_markdown_dir = attachment_markdown_dir
+        self.uploader_id = uploader_id
+        self.document_source_meta = document_source_meta
         self.last_markdown_path: str | None = None
         # Ergebnis des letzten Laufs fuer die Oberflaeche: nichts schlaegt mehr stumm fehl.
         self.errors: list[dict] = []
@@ -544,6 +551,11 @@ class DocumentIngestion:
                 markdown_path=markdown_path,
                 parser_version=PARSER_VERSION,
                 uploaded_by=uploader,
+                source_meta=(
+                    json.dumps(self.document_source_meta, ensure_ascii=False)
+                    if self.document_source_meta
+                    else None
+                ),
             )
         except Exception as e:
             logger.error(
@@ -677,7 +689,9 @@ class DocumentIngestion:
             )
 
         uploader = (
-            read_uploader(file_path)
+            self.uploader_id
+            if self.uploader_id is not None
+            else read_uploader(file_path)
             if self.track_documents
             else self.extra_metadata.get("uploaded_by")
         )

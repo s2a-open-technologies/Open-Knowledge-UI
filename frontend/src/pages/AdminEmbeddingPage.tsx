@@ -359,6 +359,7 @@ export function AdminEmbeddingPage() {
   const [ingest, setIngest] = useState<IngestSettings | null>(null);
   const [saving, setSaving] = useState(false);
   const [chatModels, setChatModels] = useState<ModelEntry[]>([]);
+  const [defaultRef, setDefaultRef] = useState("");
   const [tasks, setTasks] = useState<EmbeddingOverview["tasks"] | null>(null);
 
   const load = useCallback(async () => {
@@ -378,12 +379,24 @@ export function AdminEmbeddingPage() {
 
   const { status: reindex, refresh } = useReindex(() => void load());
 
+  const nameOf = (ref: string) => chatModels.find((m) => m.ref === ref)?.name;
+  const withName = (label: string, ref: string) => {
+    const name = nameOf(ref);
+    return name ? `${label} (${name})` : label;
+  };
+  const standardLabel = withName("Standardmodell", defaultRef);
+  // Tabellen und Chat-Bilder nutzen das Modell der Bildbeschreibung, sonst das Standardmodell
+  const visionLabel = withName("Modell der Bildbeschreibung", tasks?.vision.model_ref || defaultRef);
+
   useEffect(() => {
     void load();
     api.get<Connection[]>("/api/connections").then(setConnections).catch(() => {});
     api
       .get<ModelsResponse>("/api/models")
-      .then((r) => setChatModels(r.models.filter((m) => m.available)))
+      .then((r) => {
+        setChatModels(r.models.filter((m) => m.available));
+        setDefaultRef(r.default);
+      })
       .catch(() => {});
   }, [load]);
 
@@ -495,6 +508,7 @@ export function AdminEmbeddingPage() {
         promptHint="Das Modell braucht Bildverständnis. Die Antwort steht als [BILD-BESCHREIBUNG: …] im Text."
         task={tasks.vision}
         models={chatModels}
+        defaultModelLabel={standardLabel}
         onChange={(t) => setTasks({ ...tasks, vision: t })}
       />
       <TaskCard
@@ -507,7 +521,7 @@ export function AdminEmbeddingPage() {
         models={chatModels}
         onChange={(t) => setTasks({ ...tasks, tables: t })}
         deviation
-        defaultModelLabel="Modell der Bildbeschreibung"
+        defaultModelLabel={visionLabel}
       />
       <TaskCard
         title="Bilder im Chat"
@@ -518,7 +532,7 @@ export function AdminEmbeddingPage() {
         task={tasks.images}
         models={chatModels}
         onChange={(t) => setTasks({ ...tasks, images: t })}
-        defaultModelLabel="Modell der Bildbeschreibung"
+        defaultModelLabel={visionLabel}
       />
       <TaskCard
         title="Kontext-Anreicherung"
@@ -530,6 +544,7 @@ export function AdminEmbeddingPage() {
         models={chatModels}
         onChange={(t) => setTasks({ ...tasks, context: t })}
         excerpt
+        defaultModelLabel={standardLabel}
       />
 
       <Card>

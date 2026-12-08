@@ -12,7 +12,9 @@ import {
   Loader2,
   RotateCcw,
   Search,
+  Sparkles,
   Table,
+  Terminal,
   Wrench,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
@@ -45,6 +47,13 @@ const TOOL_META: Record<string, { label: string; icon: ReactNode }> = {
   sql_schema: { label: "Datenbank-Schema", icon: <Database className="size-4" /> },
   sql_query: { label: "Datenbankabfrage", icon: <Database className="size-4" /> },
   sql_find_values: { label: "Wertesuche", icon: <Search className="size-4" /> },
+  sql_chart: { label: "Datenbank-Diagramm", icon: <BarChart3 className="size-4" /> },
+  research_create: { label: "Recherche anlegen", icon: <Database className="size-4" /> },
+  research_add: { label: "Seite übernehmen", icon: <Globe className="size-4" /> },
+  skill_read_file: { label: "Skill-Datei lesen", icon: <FileText className="size-4" /> },
+  skill_run: { label: "Skill-Skript", icon: <Terminal className="size-4" /> },
+  skill_create: { label: "Skill anlegen", icon: <Sparkles className="size-4" /> },
+  skill_add_file: { label: "Skill-Datei anlegen", icon: <FileText className="size-4" /> },
   list_summaries: { label: "Ablagen auflisten", icon: <List className="size-4" /> },
   read_summary: { label: "Ablage lesen", icon: <Table className="size-4" /> },
   write_summary: { label: "Ablage speichern", icon: <FileText className="size-4" /> },

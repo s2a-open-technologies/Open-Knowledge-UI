@@ -370,6 +370,11 @@ def _tools_overview() -> dict:
                 "timeout_s": s.get_float("PII_FILTER_TIMEOUT_S", 10.0),
                 "max_chars": s.get_int("PII_FILTER_MAX_CHARS", 12000),
             },
+            "library": {
+                "prompts_enabled": s.get_bool("PROMPTS_ENABLED", True),
+                "skills_enabled": s.get_bool("SKILLS_ENABLED", True),
+                "skill_scripts_enabled": s.get_bool("SKILL_SCRIPTS_ENABLED", False),
+            },
             # Die Websuche ist je Modell zuschaltbar, sobald SearXNG und der PII-Filter laufen
             "web_search_available": web_search_available(),
             "web_search_masked": web_search_masked(),
@@ -449,7 +454,23 @@ def _pii_values(pii: dict) -> dict[str, str]:
     return {**values, **_key_values("PII_FILTER", pii)}
 
 
-_TOOL_SECTIONS = {"stt": _stt_values, "search": _search_values, "pii": _pii_values}
+def _library_values(library: dict) -> dict[str, str]:
+    values: dict[str, str] = {}
+    if "prompts_enabled" in library:
+        values["PROMPTS_ENABLED"] = "true" if library["prompts_enabled"] else "false"
+    if "skills_enabled" in library:
+        values["SKILLS_ENABLED"] = "true" if library["skills_enabled"] else "false"
+    if "skill_scripts_enabled" in library:
+        values["SKILL_SCRIPTS_ENABLED"] = "true" if library["skill_scripts_enabled"] else "false"
+    return values
+
+
+_TOOL_SECTIONS = {
+    "stt": _stt_values,
+    "search": _search_values,
+    "pii": _pii_values,
+    "library": _library_values,
+}
 
 
 @router.put("/admin/tools", response_model=Loose)

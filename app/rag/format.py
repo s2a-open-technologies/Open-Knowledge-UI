@@ -94,7 +94,8 @@ def source_entry(doc: Document) -> dict:
         "headers": meta.get("headers"),
         "page": _pages(meta) or None,
         "page_start": meta.get("page_start"),
-        "file_group_id": meta.get("file_group_id"),
+        # Chat-Anhaenge haben keine Seitenbilder (das Original wird nicht aufbewahrt): keine Vorschau anbieten
+        "file_group_id": None if meta.get("attachment_id") else meta.get("file_group_id"),
         "snippet": doc.page_content.strip()[:240],
         # Webseite (DeepResearch): Herkunft fuer den Link unter der Antwort
         **(

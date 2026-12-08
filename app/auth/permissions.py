@@ -36,6 +36,11 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("knowledge.external", "Externe Quellen verwalten", "Knowledge"),
     ("knowledge.sql", "SQL-Quellen verwalten", "Knowledge"),
     ("knowledge.reindex_all", "Alles neu indexieren", "Knowledge"),
+    ("prompts.create", "Eigene Prompts anlegen", "Prompts"),
+    ("prompts.share", "Prompts freigeben", "Prompts"),
+    ("skills.create", "Eigene Skills anlegen", "Skills"),
+    ("skills.share", "Skills freigeben", "Skills"),
+    ("skills.scripts", "Skripte in Skills pflegen", "Skills"),
     ("retrieval.profiles", "Retrieval-Profile verwalten", "Retrieval"),
     ("models.manage", "Verbindungen und Modelle verwalten", "Modelle"),
     ("models.use_all", "Alle Modelle nutzen", "Modelle"),
@@ -50,8 +55,17 @@ KEYS = tuple(k for k, _label, _group in CATALOG)
 
 # Eingebaute Rollen (Name = Wert von users.role); die Rechte sind fest
 BUILTIN: dict[str, tuple[str, ...]] = {
-    "user": ("knowledge.create",),
-    "editor": ("knowledge.create", "knowledge.share", "knowledge.group_write"),
+    "user": ("knowledge.create", "prompts.create", "skills.create"),
+    "editor": (
+        "knowledge.create",
+        "knowledge.share",
+        "knowledge.group_write",
+        "prompts.create",
+        "prompts.share",
+        "skills.create",
+        "skills.share",
+        "skills.scripts",
+    ),
     "admin": (ALL,),
 }
 BUILTIN_DESCRIPTIONS = {

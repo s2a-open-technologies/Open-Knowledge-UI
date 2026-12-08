@@ -51,6 +51,7 @@ class ToolsSave(BaseModel):
     stt: dict[str, Any] | None = None
     search: dict[str, Any] | None = None
     pii: dict[str, Any] | None = None
+    library: dict[str, Any] | None = None
 
 
 class ToolsTest(BaseModel):

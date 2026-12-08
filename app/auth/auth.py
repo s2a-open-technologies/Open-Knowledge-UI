@@ -94,6 +94,8 @@ def _needs(permission: str):
 # Ein Alias je Recht, damit die Routen lesbar bleiben (Katalog: app/auth/permissions.py)
 AdminPanel = _needs("admin.panel")
 KnowledgeSharer = _needs("knowledge.share")
+PromptSharer = _needs("prompts.share")
+SkillSharer = _needs("skills.share")
 ExternalSourceAdmin = _needs("knowledge.external")
 SqlSourceAdmin = _needs("knowledge.sql")
 Reindexer = _needs("knowledge.reindex_all")

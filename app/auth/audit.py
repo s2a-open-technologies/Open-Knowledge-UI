@@ -66,6 +66,7 @@ PASSWORD_RESET_BY_ADMIN = "password_reset_by_admin"
 CONFIG_CHANGE = "config_change"
 # Inhalt eines Dokuments aus einem Knowledge-Bereich angesehen oder heruntergeladen
 DOCUMENT_VIEW = "document_view"
+SKILL_RUN = "skill_run"  # Skript eines Skills im Worker ausgefuehrt (Skill, Version, Skript)
 
 _MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 # Pfade, deren Aenderungen als Konfigurationsaenderung zaehlen. Bewusst breit: wer LLM,

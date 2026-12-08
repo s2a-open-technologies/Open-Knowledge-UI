@@ -79,7 +79,7 @@ export function VectorDbDetailPage() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-4">
           <CardTitle>Dokument-Informationen</CardTitle>
-          <span className="rounded-lg bg-surface-muted px-3 py-1.5 font-mono text-xs">
+          <span className="rounded-lg bg-neutral px-3 py-1.5 font-mono text-xs">
             {document.id.slice(0, 8)}…
           </span>
         </CardHeader>

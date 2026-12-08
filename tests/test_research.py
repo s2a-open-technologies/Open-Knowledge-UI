@@ -484,3 +484,140 @@ def test_search_count_is_not_capped_outside_research_mode(db):
 
     set_scope(RetrievalScope())
     assert all(web_search._research_search_limit() is None for _ in range(20))
+
+
+def test_source_of_a_chat_attachment_offers_no_page_preview():
+    from langchain_core.documents import Document
+
+    from app.rag.format import source_entry
+
+    meta = {"filename": "a.docx", "file_group_id": "g1"}
+    assert source_entry(Document(page_content="x", metadata=meta))["file_group_id"] == "g1"
+    assert source_entry(Document(page_content="x", metadata={**meta, "attachment_id": "z"}))["file_group_id"] is None
+
+
+def test_follow_up_in_the_same_chat_reuses_the_knowledge(env):
+    url, url2 = "https://example.org/a", "https://example.org/b"
+    env.pages[url], env.pages[url2] = page_for(url), page_for(url2, content_hash="h2")
+    allow(env, url, url2)
+    research.research_create("Förderung")
+    research.research_add(url)
+    first = env.state["kb_id"]
+
+    # Folgefrage: neuer Request, derselbe Chat
+    state = research.start_state(env.user, "sess-1")
+    assert state["kb_id"] == first and state["kb_name"] == "Förderung" and url in state["pages"]
+    env.scope.research.clear()
+    env.scope.research.update(state)
+    assert "existiert bereits" in research.research_create("Anderer Name")
+    assert "Übernommen (1/15)" in research.research_add(url2)  # zaehlt je Anfrage neu
+    assert "bereits" in research.research_add(url)  # alte Seite wird nicht doppelt abgelegt
+    assert len(knowledge.list_knowledge()) == 2
+
+
+def test_other_chat_or_user_starts_a_new_knowledge(env):
+    url = "https://example.org/a"
+    env.pages[url] = page_for(url)
+    allow(env, url)
+    research.research_create("Förderung")
+    research.research_add(url)
+    assert research.start_state(env.user, "sess-2")["kb_id"] is None
+    other = add_user(get_db_service(), "paul", "user")
+    assert research.start_state(other, "sess-1")["kb_id"] is None
+
+
+def test_deleted_knowledge_is_not_resumed(env):
+    url = "https://example.org/a"
+    env.pages[url] = page_for(url)
+    allow(env, url)
+    research.research_create("Förderung")
+    research.research_add(url)
+    knowledge.delete_knowledge(env.state["kb_id"])
+    assert research.start_state(env.user, "sess-1")["kb_id"] is None
+
+
+def pdf_page(url, data=b"%PDF-1.7 fake", **over):
+    import base64
+    import hashlib
+
+    return page_for(
+        url,
+        title="Foerderrichtlinie",
+        content_type="application/pdf",
+        markdown="",
+        pdf=base64.b64encode(data).decode("ascii"),
+        content_hash=hashlib.sha256(data).hexdigest(),
+        **over,
+    )
+
+
+def test_pdf_goes_through_the_upload_pipeline_with_provenance(env, monkeypatch):
+    from app.ingest.pipeline import DocumentIngestion
+    from app.core.models import UserDocument
+
+    seen = {}
+
+    def fake_load(self, file_path, extension, table_sink=None):
+        seen["ext"], seen["name"] = extension, file_path.rsplit("/", 1)[-1]
+        return "# Richtlinie\n\nFoerderung von Waermepumpen bis zu 70 Prozent."
+
+    monkeypatch.setattr(DocumentIngestion, "_load_markdown", fake_load)
+    url = "https://example.org/foerderung.pdf"
+    env.pages[url] = pdf_page(url)
+    allow(env, url)
+    research.research_create("Förderung")
+    out = research.research_add(url)
+    assert out.startswith("PDF übernommen (1/15)") and "Foerderrichtlinie" in out
+    assert seen == {"ext": ".pdf", "name": "foerderrichtlinie.pdf"}
+
+    kb = knowledge.get_knowledge(env.state["kb_id"])
+    chunks = scroll_all(env.qd, kb["collection_name"])
+    assert chunks and all(c.payload["web_url"] == url and c.payload["web_content_hash"] for c in chunks)
+    with get_db_service().session_scope(commit=False) as db:
+        doc = db.query(UserDocument).filter_by(knowledge_id=kb["row_id"]).one()
+        assert doc.filename == "foerderrichtlinie.pdf" and doc.uploaded_by == env.user["id"]
+        assert json.loads(doc.source_meta)["research_session"] == "sess-1"
+    # Folgefrage findet das Knowledge ueber den PDF-Eintrag und kennt die Seite
+    again = research.start_state(env.user, "sess-1")
+    assert again["kb_id"] == kb["id"] and url in again["pages"]
+
+
+def test_unreadable_pdf_is_reported_and_nothing_is_marked_done(env, monkeypatch):
+    from app.ingest.pipeline import DocumentIngestion
+
+    monkeypatch.setattr(DocumentIngestion, "_load_markdown", lambda *a, **k: "")
+    url = "https://example.org/leer.pdf"
+    env.pages[url] = pdf_page(url)
+    allow(env, url)
+    research.research_create("A")
+    assert research.research_add(url).startswith("FEHLER")
+    assert url not in env.state["pages"]
+
+
+def test_taken_pages_become_numbered_sources_so_citations_are_clickable(env):
+    url, url2 = "https://example.org/a", "https://example.org/b"
+    env.pages[url], env.pages[url2] = page_for(url), page_for(url2, content_hash="h2", title="Zweite Seite")
+    allow(env, url, url2)
+    research.research_create("Förderung")
+    first = research.research_add(url)
+    second = research.research_add(url2)
+    assert "als Quelle [1]" in first and "als Quelle [2]" in second
+
+    sources = env.scope.sources
+    assert [s["n"] for s in sources] == [1, 2]
+    one = sources[0]
+    assert one["url"] == url and one["domain"] == "example.org" and one["web_title"] == "Förderung Wärmepumpe 2026"
+    assert one["knowledge"] == "Förderung" and one["snippet"]
+    assert one["file_group_id"] is None  # eine Webseite hat keine Seitenvorschau
+
+
+def test_pdf_source_is_numbered_too(env, monkeypatch):
+    from app.ingest.pipeline import DocumentIngestion
+
+    monkeypatch.setattr(DocumentIngestion, "_load_markdown", lambda *a, **k: "# R\n\nText genug zum Indexieren.")
+    url = "https://example.org/r.pdf"
+    env.pages[url] = pdf_page(url)
+    allow(env, url)
+    research.research_create("A")
+    assert "als Quelle [1]" in research.research_add(url)
+    assert env.scope.sources[0]["filename"].endswith(".pdf") and env.scope.sources[0]["url"] == url

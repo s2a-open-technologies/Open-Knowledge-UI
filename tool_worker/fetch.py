@@ -9,17 +9,20 @@ zweite Schicht; diese Pruefung ist die erste):
   der Hostname, das Zertifikat wird also gegen den Hostnamen geprueft.
 - Nur http/https auf Port 80/443, keine Zugangsdaten in der URL.
 - Weiterleitungen folgt der Code selbst (hoechstens 3) und prueft jedes Ziel neu.
-- Obergrenzen fuer Zeit (Gesamtfrist) und Groesse (waehrend des Lesens), nur Text-Inhalte.
+- Obergrenzen fuer Zeit (Gesamtfrist) und Groesse (waehrend des Lesens), nur Text-Inhalte und PDF
+  (PDF: eigene, groessere Grenze, Inhalt muss mit ``%PDF-`` beginnen; der Worker liest es nicht selbst,
+  die App liefert es an ihre Einlese-Pipeline).
 - robots.txt wird beachtet (nicht erreichbar oder fehlend = erlaubt).
 """
 
+import base64
 import hashlib
 import ipaddress
 import re
 import socket
 import time
 from collections.abc import Callable
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -28,6 +31,8 @@ USER_AGENT = "OpenKnowledgeUI-Research/1.0 (+https://github.com/s2a-open-technol
 MAX_REDIRECTS = 3
 ALLOWED_PORTS = {80, 443}
 TEXT_TYPES = ("text/html", "application/xhtml+xml", "text/plain", "text/markdown")
+PDF_TYPE = "application/pdf"
+MAX_PDF_BYTES = 25 * 1024 * 1024
 _FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.S)
 
 # Zusaetzlich zu ``is_global``: Bereiche, die Python je nach Version als global meldet
@@ -104,12 +109,14 @@ class Fetcher:
         *,
         timeout_s: float = 15,
         max_bytes: int = 5 * 1024 * 1024,
+        max_pdf_bytes: int = MAX_PDF_BYTES,
         resolver: Callable = socket.getaddrinfo,
         transport: httpx.BaseTransport | None = None,
         respect_robots: bool = True,
     ):
         self.timeout_s = timeout_s
         self.max_bytes = max_bytes
+        self.max_pdf_bytes = max_pdf_bytes
         self.resolver = resolver
         self.respect_robots = respect_robots
         # trust_env=False: keine Proxy-Umgebung, keine .netrc
@@ -118,7 +125,7 @@ class Fetcher:
             trust_env=False,
             follow_redirects=False,
             timeout=httpx.Timeout(timeout_s),
-            headers={"User-Agent": USER_AGENT, "Accept": "text/html,text/plain;q=0.9,*/*;q=0.1"},
+            headers={"User-Agent": USER_AGENT, "Accept": "text/html,text/plain;q=0.9,application/pdf;q=0.8,*/*;q=0.1"},
         )
 
     def close(self) -> None:
@@ -144,8 +151,10 @@ class Fetcher:
                 if response.is_redirect:
                     return response, b""
                 kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
-                if response.status_code == 200 and kind and kind not in TEXT_TYPES:
-                    raise FetchError(f"Inhaltstyp {kind} wird nicht übernommen (nur Text und HTML).")
+                if response.status_code == 200 and kind and kind not in TEXT_TYPES and kind != PDF_TYPE:
+                    raise FetchError(f"Inhaltstyp {kind} wird nicht übernommen (nur Text, HTML und PDF).")
+                if kind == PDF_TYPE:
+                    limit = self.max_pdf_bytes
                 body = bytearray()
                 for chunk in response.iter_bytes():
                     body += chunk
@@ -189,6 +198,16 @@ class Fetcher:
                 continue
             if response.status_code != 200:
                 raise FetchError(f"Die Seite antwortet mit Status {response.status_code}.")
+            kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
+            if kind == PDF_TYPE:
+                if not body.startswith(b"%PDF-"):
+                    raise FetchError("Die Datei ist kein gültiges PDF.")
+                return {
+                    "final_url": current,
+                    "http_status": response.status_code,
+                    "content_type": PDF_TYPE,
+                    "pdf": body,
+                }
             encoding = response.encoding or "utf-8"
             return {
                 "final_url": current,
@@ -201,6 +220,8 @@ class Fetcher:
 
 def extract(raw: dict, url: str, max_chars: int) -> dict:
     """Hauptinhalt als Markdown plus Herkunftsangaben (trafilatura; kein JavaScript)."""
+    if raw["content_type"] == PDF_TYPE:
+        return _pdf_result(raw, url)
     html = raw["html"]
     if raw["content_type"] in ("text/plain", "text/markdown"):
         text, meta = html.strip(), {}
@@ -244,6 +265,28 @@ def extract(raw: dict, url: str, max_chars: int) -> dict:
         "markdown": text,
         "truncated": truncated,
         "content_hash": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+    }
+
+
+def _pdf_result(raw: dict, url: str) -> dict:
+    """PDF unveraendert (Base64) an die App; Titel vorlaeufig der Dateiname, die App liest den Inhalt."""
+    host = urlsplit(raw["final_url"]).hostname or ""
+    name = unquote(urlsplit(raw["final_url"]).path.rsplit("/", 1)[-1])
+    stem = re.sub(r"\.pdf$", "", name, flags=re.I).replace("_", " ").strip()
+    return {
+        "url": url,
+        "final_url": raw["final_url"],
+        "domain": host,
+        "title": (stem or host)[:300],
+        "author": None,
+        "published": None,
+        "language": None,
+        "http_status": raw["http_status"],
+        "content_type": PDF_TYPE,
+        "markdown": "",
+        "pdf": base64.b64encode(raw["pdf"]).decode("ascii"),
+        "truncated": False,
+        "content_hash": hashlib.sha256(raw["pdf"]).hexdigest(),
     }
 
 

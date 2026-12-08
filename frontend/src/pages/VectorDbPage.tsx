@@ -200,7 +200,7 @@ export function VectorDbPage() {
                       </TableCell>
                       <TableCell>{doc.filename}</TableCell>
                       <TableCell>
-                        <span className="rounded-full bg-surface-muted px-2.5 py-1 text-xs">
+                        <span className="rounded-full bg-neutral px-2.5 py-1 text-xs">
                           {doc.has_data_file ? "Vorhanden" : "Keine Datei"}
                         </span>
                       </TableCell>

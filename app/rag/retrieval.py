@@ -98,6 +98,11 @@ class RetrievalScope:
     research: dict = field(default_factory=dict, compare=False)
     web_urls: dict = field(default_factory=dict, compare=False)
     created_knowledge: list = field(default_factory=list, compare=False)
+    # Skills: gewaehlter Skill dieser Nachricht (leer = keiner), Zustand beim Anlegen per Chat
+    # (leer = Werkzeuge aus) und neu angelegter Skill fuer die Anzeige
+    skill: dict = field(default_factory=dict, compare=False)
+    skill_author: dict = field(default_factory=dict, compare=False)
+    created_skills: list = field(default_factory=list, compare=False)
     # SQL-Quellen: (Knowledge-ID, Name, JSON der Konfiguration inkl. Passwort; bleibt im Prozess)
     sql_sources: tuple[tuple[str, str, str], ...] = field(default=(), compare=False)
 

@@ -186,6 +186,9 @@ def models_list(user: CurrentUser, visible: str | None = None, refresh: str | No
     from app.agent.tools.web_access import web_search_available
 
     web_ready = web_search_available()
+    from app.llm.factory import global_chat_defaults
+
+    global_thinking = global_chat_defaults()["thinking"]
     readable = accessible_knowledge_ids(user, "read")
     names = {k["id"]: k["name"] for k in list_knowledge()}
     for m in result["models"]:
@@ -198,6 +201,8 @@ def models_list(user: CurrentUser, visible: str | None = None, refresh: str | No
             {"id": i, "name": names[i]} for i in ids if i in names and i in readable
         ]
         m["vision"] = bool((cfg or {}).get("vision"))
+        # Denkstufe, mit der das Modell ohne Auswahl im Chat laeuft (Modell-Einstellung, sonst global)
+        m["thinking"] = ((cfg or {}).get("params") or {}).get("thinking") or global_thinking
         # Wirksame Websuche (am Modell zugeschaltet und betriebsbereit): Globus im Chat
         m["web_search"] = bool((cfg or {}).get("web_search")) and web_ready
         if not can_configure:
@@ -209,6 +214,9 @@ def models_list(user: CurrentUser, visible: str | None = None, refresh: str | No
     # DeepResearch: Websuche, Recht zum Anlegen und erreichbarer Abruf-Worker (sonst Schalter aus)
     from app.agent.toolworker.availability import available
 
+    from app.skills import prompts as prompt_store
+
+    result["prompts_enabled"] = prompt_store.enabled()
     result["research_available"] = bool(
         web_ready and has_permission(user, "knowledge.create") and available("fetch")
     )

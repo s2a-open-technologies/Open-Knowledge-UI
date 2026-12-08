@@ -71,6 +71,29 @@ Nicht für Jahre, Zahlen oder Zeiträume: die filterst du in `sql_query` über d
 """
 
 
+CHART_DESCRIPTION = """
+Führt EINE lesende SQL-Abfrage (SELECT) aus und zeichnet das Ergebnis als interaktives Diagramm (Plotly).
+Nutze es statt `sql_query`, wenn Zeitreihen, Verläufe, Vergleiche mehrerer Gruppen, Anteile oder Verteilungen
+gezeigt werden sollen. Aggregiere in der Abfrage (COUNT/SUM/AVG, GROUP BY); das Ergebnis ist auf wenige Zeilen begrenzt.
+`code` ist Python auf dem DataFrame `df` (die Spalten der Abfrage): `px` (plotly.express) und `go` stehen bereit, keine
+`import`-Zeilen. Weise die Figur `result` zu, z. B.
+`result = px.bar(df, x='jahr', y='faelle', title='Fälle pro Jahr')`
+oder `px.line(df, x='monat', y='faelle', color='jahr')`. Beschrifte Achsen und Titel auf Deutsch.
+Du erhältst nur einen Satz, nicht die Werte: erkläre die Aussage trotzdem im Text. Zeichne Diagramme nie aus
+Zeichen (Balken wie ▇ oder Sparklines). `source` ist nur nötig, wenn mehrere Datenbanken verbunden sind.
+"""
+
+
+class ChartInput(BaseModel):
+    query: str = Field(description="Eine einzelne SELECT-Abfrage")
+    code: str = Field(
+        description="Plotly-Code auf `df`, die Figur wird `result` zugewiesen (z. B. result = px.bar(df, x='a', y='b'))"
+    )
+    source: str = Field(
+        default="", description="Name der Datenbank (nur bei mehreren nötig)"
+    )
+
+
 class FindValuesInput(BaseModel):
     term: str = Field(
         description="Begriff aus der Frage, z. B. ein Produkt, eine Kategorie oder ein Ort"
@@ -188,6 +211,39 @@ class SqlTools:
                 name, out["columns"], rows, bool(out.get("truncated")), limits.row_limit
             )
 
+        def sql_chart(query: str, code: str, source: str = "") -> str:
+            phase_logger.log_phase(Phase.TOOL_EXECUTION, "Tool: sql_chart")
+            try:
+                _id, name, raw = _resolve(_unmask(source))
+                out, sql_limits = _call("query", parse_config(raw), {"sql": _unmask(query)})
+            except _Fail as e:
+                return f"FEHLER: {e}"
+            if not out.get("ok"):
+                return _mask(f"FEHLER: {out.get('error') or 'Abfrage fehlgeschlagen'}")
+            if not out.get("rows"):
+                return f"Quelle „{name}“: Die Abfrage liefert keine Zeilen, es gibt nichts zu zeichnen."
+            # Die Rohwerte gehen nur an den Pandas-Worker (eigener Container); das Modell sieht nur den Satz dazu.
+            limits = worker_config.load()
+            figures: list = []
+            try:
+                text = get_client().run_pandas(
+                    None,
+                    _unmask(code),
+                    table={"columns": out["columns"], "rows": out["rows"]},
+                    figures_out=figures,
+                    timeout_s=limits.timeout_s,
+                    memory_mb=limits.memory_mb,
+                    max_output_chars=limits.max_output_chars,
+                )
+            except ToolWorkerUnavailable as e:
+                return f"FEHLER: Diagramme sind gerade nicht möglich ({e})"
+            scope = get_scope_or_none()
+            if figures and scope is not None:
+                scope.figures.extend(figures)  # nur Anzeige im Chat
+            if out.get("truncated"):
+                text += f"\nHinweis: Die Abfrage wurde auf {sql_limits.row_limit} Zeilen gekürzt; aggregiere stärker."
+            return _mask(text)
+
         def sql_find_values(
             term: str, source: str = "", table: str = "", column: str = ""
         ) -> str:
@@ -234,6 +290,12 @@ class SqlTools:
             return "\n".join(lines)
 
         return [
+            StructuredTool.from_function(
+                func=sql_chart,
+                name="sql_chart",
+                description=CHART_DESCRIPTION,
+                args_schema=ChartInput,
+            ),
             StructuredTool.from_function(
                 func=sql_find_values,
                 name="sql_find_values",

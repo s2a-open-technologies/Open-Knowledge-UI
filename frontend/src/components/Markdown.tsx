@@ -109,7 +109,7 @@ export const Markdown = memo(function Markdown({
                       onCite?.(Number(match[1]));
                     }}
                     title={src ? `${src.filename}${where}${score}` : undefined}
-                    className="mx-0.5 rounded bg-surface-muted px-1 text-[0.7rem] font-medium text-primary no-underline hover:bg-border-base"
+                    className="mx-0.5 rounded bg-neutral px-1 text-[0.7rem] font-medium text-primary no-underline hover:bg-border-base"
                   >
                     {children}
                   </a>

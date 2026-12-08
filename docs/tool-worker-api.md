@@ -41,7 +41,7 @@ Der Worker kennt weder die App-Datenbank noch Qdrant, LLM-Schlüssel, Sitzungen 
 
 In der Datenbank (Administration › Tools › Tool-Worker): `TOOL_WORKER_URL` (Standard `http://tool-worker:8090`), `PANDAS_TIMEOUT_S` (30), `PANDAS_MAX_MEMORY_MB` (1024), `PANDAS_MAX_OUTPUT_CHARS` (20000).
 
-Ist der Worker nicht erreichbar, läuft der Chat weiter; `run_pandas` meldet „Codeausführung nicht verfügbar“, der PDF-Download einer Ablage „PDF-Erzeugung gerade nicht möglich“, und beim Einlesen von Word/ODT entfallen die Seitenbilder (das Dokument wird trotzdem eingelesen, die Warnung steht im Log). Es gibt keine Ausführung in der App als Rückfall.
+Ist ein Worker nicht erreichbar, läuft der Chat weiter, und die Funktionen dieses Workers werden dem Modell gar nicht erst angeboten (`run_pandas`, `sql_chart` ohne Pandas- oder SQL-Worker, SQL-Werkzeuge ohne SQL-Worker, DeepResearch ohne Abruf-Worker); fällt er mitten im Aufruf aus, meldet das Werkzeug „nicht verfügbar“. Der PDF-Download einer Ablage „PDF-Erzeugung gerade nicht möglich“, und beim Einlesen von Word/ODT entfallen die Seitenbilder (das Dokument wird trotzdem eingelesen, die Warnung steht im Log). Es gibt keine Ausführung in der App als Rückfall.
 
 Ressourcen: DuckDB bekommt höchstens ein Viertel von `PANDAS_MAX_MEMORY_MB` und einen Thread; LibreOffice läuft im selben Container mit denselben Beschränkungen (`read_only`, `cap_drop: ALL`, `no-new-privileges`, tmpfs `/tmp` mit `noexec`, 128 PIDs) und braucht dafür nichts außer `/tmp`. Geprüft mit der Compose-Konfiguration: eine docx wird in etwa einer Sekunde umgewandelt.
 
@@ -88,7 +88,15 @@ Beispiel Diagramm: `result = px.line(df.groupby(["monat","region"], as_index=Fal
 | 413 | Code länger als 20 000 Zeichen |
 | 500 | Interner Fehler (ohne Details in der Antwort) |
 
+Statt `file` kann der Aufruf `table` mitschicken (`{"columns": [...], "rows": [[...], ...]}`, höchstens 100 Spalten und 5000 Zeilen): die App nutzt das für `sql_chart`, das Ergebnis einer SQL-Abfrage direkt auswertet und zeichnet. Genau eines von `file` und `table` ist Pflicht, `table` und `extra_files` schließen sich aus (sonst 400). Der Worker legt die Tabelle nur für die Dauer des Laufs als CSV in ein Wegwerf-Verzeichnis; sie liegt nie im Datenordner.
+
 `extra_files` (optional, bis zu 4) sind weitere Tabellen: `df` und `t1` = `file`, `t2`, `t3`, … = `extra_files` in der angegebenen Reihenfolge, `dfs` = Dict Dateiname → DataFrame. `file` ist relativ zum Datenordner (`umsatz.csv`, `knowledge_2/tabelle.csv`). Die App entscheidet, welche Dateien eine Anfrage nutzen darf; der Worker lehnt jeden Pfad außerhalb seines Mounts ab. Die Limits werden vom Worker auf seine eigenen Obergrenzen gekappt.
+
+### `POST /v1/skill/run` (Skill-Skripte)
+
+Führt das Python-Skript eines Skills aus (Pandas-Rolle, kein Netz). Body: `code`, `files` (Textdateien des Skills, Pfad → Inhalt, höchstens 25 Dateien und 2,5 MB), `args` (JSON-Objekt), `limits`. Antwort: `{"ok": true, "output": "...", "files": [{"name", "content"}]}` oder `{"ok": false, "error": "..."}`. Der Worker bekommt alles inline und liest nichts vom Datenordner.
+
+Im Skript stehen `args`, `skill_files` (nur lesend), `outputs` (Dateiname → Markdown, höchstens 5 Dateien à 1 MB), `result`, `pd` und `np`. Importiert werden dürfen nur `json, re, math, statistics, datetime, csv, textwrap, collections, itertools, unicodedata, difflib, html, base64, hashlib, functools, decimal, fractions`; `open`, `os`, `sys`, `subprocess`, `socket`, `eval`/`exec` und `__`-Zugriffe sind gesperrt (AST-Prüfung, dazu Audit-Hook und Ressourcenlimits wie bei `/v1/pandas`). Grenze, ehrlich: AST-Prüfung und Audit-Hook sind keine vollständige Sandbox, die Isolation trägt der Container (`read_only`, `cap_drop: ALL`, internes Netz). Die App ruft das nur auf, wenn die Administration Skripte erlaubt (`SKILL_SCRIPTS_ENABLED`).
 
 ### `POST /v1/office/to-pdf` (Seitenvorschau)
 
@@ -134,6 +142,8 @@ Körper: `{"url": "https://…", "limits": {"timeout_s": 15, "max_chars": 200000
  "content_hash": "<sha256 des Markdowns>"}
 ```
 
+Bei einem PDF (`Content-Type: application/pdf`, Inhalt beginnt mit `%PDF-`, höchstens 25 MB) ist `content_type` `application/pdf`, `markdown` leer und das Feld `pdf` enthält die Datei als Base64; `title` ist der Dateiname, `content_hash` der SHA-256 der Datei. Der Worker liest das PDF nicht selbst: die App liest es wie einen Upload ein.
+
 Nicht abrufbare Seiten kommen als `200 {"ok": false, "error": "…"}` (Text für das Modell, ohne interne Adressen).
 
 **Schutz (Quelle: `tool_worker/fetch.py`, Tests `tests/test_tool_worker_fetch.py`):**
@@ -141,10 +151,10 @@ Nicht abrufbare Seiten kommen als `200 {"ok": false, "error": "…"}` (Text für
 - Das Ziel wird selbst aufgelöst; **jede** Adresse muss öffentlich sein (nicht Loopback, privat, Link-Local, CGNAT, Multicast, Metadaten wie `169.254.169.254`/`100.100.100.200`/`fd00:ec2::254`, auch nicht als IPv4-in-IPv6, NAT64 oder 6to4). Verbunden wird auf die geprüfte Adresse (Host-Header und SNI bleiben der Hostname, das Zertifikat wird dagegen geprüft): kein zweites DNS, also kein Rebinding.
 - Nur `http`/`https` auf Port 80/443, keine Zugangsdaten in der Adresse.
 - Weiterleitungen folgt der Code selbst (höchstens 3) und prüft jedes Ziel neu.
-- Zeit (Gesamtfrist) und Größe (beim Lesen, Standard 5 MB) sind begrenzt; nur Text und HTML (kein PDF, keine Bilder). `robots.txt` wird beachtet (nicht erreichbar oder fehlend = erlaubt). Ehrlicher User-Agent `OpenKnowledgeUI-Research`.
+- Zeit (Gesamtfrist) und Größe (beim Lesen, Standard 5 MB, bei PDF 25 MB) sind begrenzt; nur Text, HTML und PDF (keine Bilder). `robots.txt` wird beachtet (nicht erreichbar oder fehlend = erlaubt). Ehrlicher User-Agent `OpenKnowledgeUI-Research`.
 - Kein JavaScript: die Seite wird nicht ausgeführt, trafilatura holt nur den Haupttext (Menü, Fuß, Werbung entfallen) als Markdown samt Titel, Autor, Datum, Sprache.
 
-**Was die App zusätzlich erzwingt** (`app/agent/tools/research.py`): abgerufen wird nur, was `web_search_tool` in diesem Request geliefert hat oder der Nutzer selbst in die Nachricht geschrieben hat; es wird ausschließlich in das Knowledge geschrieben, das das Werkzeug in diesem Request selbst angelegt hat (Besitzer: der Nutzer, nicht öffentlich); höchstens `FETCH_MAX_PAGES` Seiten je Recherche. Webtext gilt als nicht vertrauenswürdig (steht in den Werkzeugbeschreibungen), und der Auszug, den das Modell sieht, läuft bei aktivem PII-Filter durch die Maskierung.
+**Was die App zusätzlich erzwingt** (`app/agent/tools/research.py`): abgerufen wird nur, was `web_search_tool` in diesem Request geliefert hat oder der Nutzer selbst in die Nachricht geschrieben hat; es wird ausschließlich in das Knowledge geschrieben, das dieser Chat für die Recherche angelegt hat (bei einer Folgefrage dasselbe, sonst ein neues; Besitzer: der Nutzer, nicht öffentlich); höchstens `FETCH_MAX_PAGES` Seiten je Recherche. Webtext gilt als nicht vertrauenswürdig (steht in den Werkzeugbeschreibungen), und der Auszug, den das Modell sieht, läuft bei aktivem PII-Filter durch die Maskierung.
 
 Einstellungen der App (DB, *Administration › Tools*): `FETCH_WORKER_URL` (Standard `http://tool-worker-fetch:8090`), `FETCH_TIMEOUT_S` (15), `FETCH_MAX_PAGES` (15), `FETCH_MAX_CHARS` (200000). Umgebung des Workers: `TOOL_WORKER_ROLE=fetch`, `TOOL_WORKER_TOKEN`.
 

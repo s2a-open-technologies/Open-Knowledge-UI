@@ -28,6 +28,9 @@ import {
 } from "@/lib/modelChoice";
 import { ChatSocket, type ChatStreamEvent } from "@/lib/chatSocket";
 import { webSearchBlocked } from "@/lib/webSearch";
+import { usePrompts } from "@/lib/usePrompts";
+import { useSkills } from "@/lib/useSkills";
+import type { SkillItem } from "@/lib/skills";
 import {
   applyStreamEvent,
   visibleImageIds,
@@ -137,6 +140,10 @@ export function ChatPage() {
   useEffect(() => {
     inputRef.current = input;
   }, [input]);
+  const promptList = usePrompts();
+  const skillList = useSkills();
+  // Gewählter Skill: gilt für alle weiteren Nachrichten, bis er entfernt wird
+  const [skill, setSkill] = useState<SkillItem | null>(null);
   const [knowledge, setKnowledge] = useState<Knowledge[]>([]);
   const [selectedKnowledge, setSelectedKnowledge] = useState<string[] | null>(
     loadSelectedKnowledge,
@@ -147,6 +154,8 @@ export function ChatPage() {
   const [piiActive, setPiiActive] = useState(false);
   // DeepResearch: pro Sitzung der Seite ein-/ausgeschaltet (nie stillschweigend gespeichert)
   const [research, setResearch] = useState(false);
+  // Denkstufe für diesen Chat; leer = Einstellung des Modells
+  const [thinking, setThinking] = useState("");
   const [researchAvailable, setResearchAvailable] = useState(false);
   const [chosenModel, setChosenModel] = useState<string>(readChosenModel);
   // Gewähltes Modell, sonst Standardmodell. Bewusst kein Fallback auf ein
@@ -240,6 +249,7 @@ export function ChatPage() {
 
   const changeModel = (ref: string) => {
     setChosenModel(ref);
+    setThinking(""); // die Wahl gilt für das Modell, bei dem sie getroffen wurde
     writeChosenModel(ref);
   };
 
@@ -350,6 +360,10 @@ export function ChatPage() {
         // Der Folgechat soll darauf fragen können: in die Auswahl aufnehmen (null = alles Lesbare, schon enthalten)
         setSelectedKnowledge((prev) => (prev === null || prev.includes(created.id) ? prev : [...prev, created.id]));
       }
+      if (event.skill_created) {
+        toast.success(`Skill „${event.skill_created.name}“ angelegt. Er gehört dir; prüfen, ändern und freigeben kannst du ihn unter Skills.`);
+        void skillList.refetch();
+      }
       if (event.compaction) {
         toast.info("Der bisherige Verlauf wurde zusammengefasst, damit der Kontext des Modells nicht überläuft.");
       }
@@ -416,6 +430,8 @@ export function ChatPage() {
             model: selectedModel || undefined,
             regenerate: regenerate || undefined,
             research: (research && researchAvailable) || undefined,
+            thinking: thinking || undefined,
+            skill: skill?.id,
           },
           (event) => {
             if (event.done && event.session_id) {
@@ -463,6 +479,8 @@ export function ChatPage() {
       activeModel,
       research,
       researchAvailable,
+      thinking,
+      skill,
       adoptSession,
       reloadSessions,
       handleEvent,
@@ -565,6 +583,8 @@ export function ChatPage() {
       models={models}
       selectedModel={selectedModel}
       onSelectModel={changeModel}
+      thinking={thinking}
+      onSelectThinking={setThinking}
       recording={stt.recording}
       transcribing={stt.transcribing}
       onToggleMic={toggleMic}
@@ -574,6 +594,10 @@ export function ChatPage() {
       research={research && researchAvailable}
       onToggleResearch={() => setResearch((on) => !on)}
       researchAvailable={researchAvailable}
+      prompts={promptList.enabled ? promptList.prompts : []}
+      skills={skillList.enabled ? skillList.skills : []}
+      skill={skill}
+      onSelectSkill={setSkill}
       piiActive={piiActive}
       textareaRef={textareaRef}
     />

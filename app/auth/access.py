@@ -24,7 +24,8 @@ Eine Ressource ist fuer einen Nutzer zugreifbar, wenn die Ressource oeffentlich 
 ``write`` schliesst ``read`` ein. Admins sehen Knowledge nicht automatisch: auch fuer sie gilt
 nur, was oeffentlich oder ihnen freigegeben ist (Modelle nutzen und konfigurieren duerfen sie weiter alle).
 
-Ressourcentypen: ``knowledge`` (Schluessel: knowledge.uuid) und ``model``
+Ressourcentypen: ``knowledge`` (Schluessel: knowledge.uuid), ``prompt`` (prompts.id; der Besitzer
+schreibt, Freigaben nur lesen) und ``model``
 (Schluessel: model_configs.id; ein Basismodell ohne Konfiguration ist oeffentlich).
 Die Rollenpruefung (``editor`` fuer Freigaben, ``admin`` fuer Fremdquellen) sitzt an den Endpunkten, nicht hier.
 Ausnahme Knowledge: Ein Editor darf alles bearbeiten, was einer seiner Gruppen freigegeben ist (auch mit
@@ -41,14 +42,16 @@ from app.core.models import (
     Group,
     Knowledge,
     ModelConfig,
+    Prompt,
     ResourceGrant,
+    Skill,
     User,
 )
 from app.llm import connections as models_store
 
 logger = getLogger(__name__)
 
-RESOURCE_TYPES = ("knowledge", "model")
+RESOURCE_TYPES = ("knowledge", "model", "prompt", "skill")
 PRINCIPAL_TYPES = ("user", "group")
 LEVELS = ("read", "write")
 
@@ -168,6 +171,10 @@ def _resource(db, rtype: str, rid: str | int):
     """Ressource laden: Knowledge ueber die oeffentliche UUID, Modell ueber die numerische ID."""
     if rtype == "knowledge":
         return db.query(Knowledge).filter_by(uuid=str(rid)).first()
+    if rtype == "prompt":
+        return db.query(Prompt).filter_by(id=int(rid)).first()
+    if rtype == "skill":
+        return db.query(Skill).filter_by(id=int(rid)).first()
     return db.query(ModelConfig).filter_by(id=int(rid)).first()
 
 

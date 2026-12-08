@@ -1,9 +1,12 @@
 """HTTP-Schnittstelle des Tool-Workers (siehe docs/tool-worker-api.md)."""
 
 import base64
+import csv
 import hmac
+import json
 import logging
 import os
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -20,16 +23,28 @@ log = logging.getLogger("tool_worker")
 MAX_CODE_CHARS = 20_000
 MAX_FILE_CHARS = 512
 MAX_BODY_BYTES = 1024 * 1024
+# Skill-Skripte bringen die Textdateien des Skills mit (bis sandbox.MAX_SKILL_BYTES)
+MAX_SKILL_BODY_BYTES = 3 * 1024 * 1024
 MAX_OFFICE_BYTES = 64 * 1024 * 1024  # Word/ODT als Base64 (gilt nur fuer /v1/office/)
 
 
 MAX_EXTRA_FILES = 4
+MAX_TABLE_COLUMNS = 100  # mitgeschickte Tabelle (SQL-Ergebnis fuer Diagramme)
+MAX_TABLE_ROWS = 5000
 
 
 class PandasRequest(BaseModel):
-    file: StrictStr
+    file: StrictStr | None = None  # Datei im Datenordner ...
+    table: dict[str, Any] | None = None  # ... oder eine Tabelle direkt (Spalten + Zeilen, z. B. SQL-Ergebnis)
     code: StrictStr
     extra_files: list[StrictStr] | None = None  # weitere Tabellen: dfs / duckdb_sql (t2, t3, ...)
+    limits: Any = None
+
+
+class SkillRunRequest(BaseModel):
+    code: StrictStr  # das Skript (Inhalt der .py-Datei des Skills)
+    files: dict[StrictStr, StrictStr] = {}  # Textdateien des Skills (nur lesend im Skript: skill_files)
+    args: dict[StrictStr, Any] = {}  # Eingaben des Aufrufs (JSON-Werte)
     limits: Any = None
 
 
@@ -76,7 +91,13 @@ class _Guard:
         wanted = "sql" if path.startswith("/v1/sql/") else "fetch" if path == "/v1/fetch" else "pandas"
         if self.role != wanted:
             return await _error("Nicht gefunden", 404)(scope, receive, send)
-        limit = MAX_OFFICE_BYTES if path.startswith("/v1/office/") else MAX_BODY_BYTES
+        limit = (
+            MAX_OFFICE_BYTES
+            if path.startswith("/v1/office/")
+            else MAX_SKILL_BODY_BYTES
+            if path == "/v1/skill/run"
+            else MAX_BODY_BYTES
+        )
         sent = headers.get("authorization", "")
         given = sent[7:].encode() if sent.startswith("Bearer ") else b""
         if not hmac.compare_digest(given, self.expected):
@@ -107,6 +128,7 @@ def create_app(
     data_dir: "str | Callable[[], str]",
     *,
     runner=sandbox.run_job,
+    skill_runner=sandbox.run_skill,
     max_timeout_s: float = 120,
     max_memory_mb: int = 4096,
     max_output_chars: int = 200_000,
@@ -119,6 +141,7 @@ def create_app(
     fetcher_factory: Callable[..., "fetch.Fetcher"] = fetch.Fetcher,
     max_fetch_timeout_s: float = 30,
     max_fetch_bytes: int = 5 * 1024 * 1024,
+    max_fetch_pdf_bytes: int = fetch.MAX_PDF_BYTES,
 ) -> FastAPI:
     if role not in ("pandas", "sql", "fetch"):
         raise ValueError("TOOL_WORKER_ROLE muss pandas, sql oder fetch sein")
@@ -181,6 +204,10 @@ def create_app(
         extras = data.extra_files or []
         if len(extras) > MAX_EXTRA_FILES:
             return _error("Ungültige Anfrage", 400)
+        if (data.file is None) == (data.table is None) or (data.table is not None and extras):
+            return _error("Ungültige Anfrage", 400)
+        if data.table is not None:
+            return _run_table(data, capper(data.limits))
         target = resolve(data.file)
         extra_targets = [resolve(name) for name in extras]
         if target is None or any(t is None for t in extra_targets):
@@ -207,12 +234,69 @@ def create_app(
             return _error("Interner Fehler", 500)
         return out
 
+    def _run_table(data: PandasRequest, cap):
+        """Auswertung einer mitgeschickten Tabelle (SQL-Ergebnis): als CSV in ein Wegwerf-Verzeichnis, dort geladen."""
+        table = data.table or {}
+        columns, rows = table.get("columns"), table.get("rows")
+        if (
+            not isinstance(columns, list)
+            or not isinstance(rows, list)
+            or not 0 < len(columns) <= MAX_TABLE_COLUMNS
+            or len(rows) > MAX_TABLE_ROWS
+            or not all(isinstance(c, str) for c in columns)
+            or not all(isinstance(r, list) and len(r) == len(columns) for r in rows)
+        ):
+            return _error("Ungültige Anfrage", 400)
+        with tempfile.TemporaryDirectory(prefix="tabelle-") as tmp:
+            path = Path(tmp) / "abfrage.csv"
+            with open(path, "w", encoding="utf-8-sig", newline="") as fh:
+                writer = csv.writer(fh)
+                writer.writerow(columns)
+                writer.writerows(rows)
+            try:
+                return runner(
+                    str(path),
+                    data.code,
+                    timeout_s=cap("timeout_s", 30, max_timeout_s),
+                    memory_mb=int(cap("memory_mb", 1024, max_memory_mb)),
+                    max_output_chars=int(cap("max_output_chars", 20_000, max_output_chars)),
+                )
+            except Exception:
+                log.exception("pandas-Lauf (Tabelle) fehlgeschlagen")
+                return _error("Interner Fehler", 500)
+
+    @app.post("/v1/skill/run")
+    def skill_run(data: SkillRunRequest):
+        """Skript eines Skills ausfuehren: Dateien und Eingaben kommen inline, der Worker liest nichts vom Datenvolumen."""
+        if len(data.code) > MAX_CODE_CHARS:
+            return _error("Code zu lang", 413)
+        if (
+            len(data.files) > sandbox.MAX_SKILL_FILES
+            or sum(len(k) + len(v.encode("utf-8")) for k, v in data.files.items()) > sandbox.MAX_SKILL_BYTES
+            or len(json.dumps(data.args)) > 200_000
+        ):
+            return _error("Ungültige Anfrage", 400)
+        cap = capper(data.limits)
+        try:
+            return skill_runner(
+                data.code,
+                data.files,
+                data.args,
+                timeout_s=cap("timeout_s", 30, max_timeout_s),
+                memory_mb=int(cap("memory_mb", 1024, max_memory_mb)),
+                max_output_chars=int(cap("max_output_chars", 20_000, max_output_chars)),
+            )
+        except Exception:
+            log.exception("Skill-Lauf fehlgeschlagen")
+            return _error("Interner Fehler", 500)
+
     @app.post("/v1/fetch")
     def fetch_page(data: FetchRequest):
         cap = capper(data.limits)
         fetcher = fetcher_factory(
             timeout_s=cap("timeout_s", 15, max_fetch_timeout_s),
             max_bytes=int(cap("max_bytes", max_fetch_bytes, max_fetch_bytes)),
+            max_pdf_bytes=max_fetch_pdf_bytes,
         )
         try:
             page = fetch.fetch_page(
