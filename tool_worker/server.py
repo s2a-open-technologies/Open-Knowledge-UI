@@ -20,6 +20,15 @@ from tool_worker import __version__, fetch, office, sandbox
 from tool_worker.frames import SUFFIXES
 
 log = logging.getLogger("tool_worker")
+# Fehlertexte aus fester Liste ausgeben (nie rohe Ausnahmetexte an den Aufrufer); Unbekanntes bekommt einen Standardtext
+_FETCH_TEXTS = {t: t for t in ['Adressen mit Zugangsdaten sind nicht erlaubt.', 'Aus der Seite ließ sich kein Text gewinnen.', 'Der Host ist nicht erreichbar.', 'Die Datei ist kein gültiges PDF.', 'Die Seite darf laut robots.txt nicht automatisch abgerufen werden.', 'Die Seite ist nicht erreichbar.', 'Die Seite ist zu groß.', 'Diese Adresse ist nicht öffentlich erreichbar und wird nicht abgerufen.', 'Nur die Ports 80 und 443 sind erlaubt.', 'Nur http- und https-Adressen sind erlaubt.', 'Ungültige Adresse.', 'Ungültige Weiterleitung.', 'Zeitüberschreitung beim Abruf.', 'Zu viele Weiterleitungen.']}
+_OFFICE_TEXTS = {t: t for t in ['Dateityp nicht unterstützt', 'Die Datei ließ sich nicht umwandeln', 'LibreOffice ist im Worker nicht installiert', 'Zeitlimit bei der Umwandlung überschritten']}
+
+
+def _public_text(table: dict, exc: Exception, default: str) -> str:
+    return table.get(str(exc), default)
+
+
 MAX_CODE_CHARS = 20_000
 MAX_FILE_CHARS = 512
 MAX_BODY_BYTES = 1024 * 1024
@@ -305,7 +314,7 @@ def create_app(
                 max_chars=int(cap("max_chars", 200_000, 500_000)),
             )
         except fetch.FetchError as e:
-            return {"ok": False, "error": str(e)}
+            return {"ok": False, "error": _public_text(_FETCH_TEXTS, e, "Die Seite konnte nicht abgerufen werden.")}
         except Exception:
             log.exception("Seitenabruf fehlgeschlagen")
             return _error("Interner Fehler", 500)
@@ -322,7 +331,7 @@ def create_app(
         try:
             pdf = office.to_pdf(raw, data.suffix.lower(), timeout_s=office_timeout_s)
         except office.OfficeError as e:
-            return {"ok": False, "error": str(e)}
+            return {"ok": False, "error": _public_text(_OFFICE_TEXTS, e, "Die Datei ließ sich nicht umwandeln")}
         except Exception:
             log.exception("Office-Umwandlung fehlgeschlagen")
             return _error("Interner Fehler", 500)
