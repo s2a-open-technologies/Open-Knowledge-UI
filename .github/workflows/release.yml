@@ -66,6 +66,14 @@ jobs:
       - name: Release-Notizen aus dem Changelog
         run: python3 scripts/release.py notes --version "${GITHUB_REF_NAME#v}" > release-notes.md
 
+      - name: Handbücher bauen (PDF)
+        env:
+          VERSION: ${{ github.ref_name }}
+          FORMATS: pdf
+        run: |
+          export VERSION="${VERSION#v}"
+          bash scripts/build-handbuch.sh docs/handbuch/*/handbuch.md
+
       - name: GitHub-Release erstellen
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -73,4 +81,5 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
             --verify-tag \
             --title "${GITHUB_REF_NAME}" \
-            --notes-file release-notes.md
+            --notes-file release-notes.md \
+            build/handbuch/*.pdf

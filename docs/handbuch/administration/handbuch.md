@@ -1,0 +1,192 @@
+---
+subtitle: "Administrationshandbuch"
+---
+
+# Über dieses Handbuch
+
+Dieses Handbuch richtet sich an Administratoren. Es beschreibt die
+Einstellungen unter **Administration**, die Sie über das Kontomenü unten links
+öffnen. Die Installation beschreibt das Installationshandbuch, die tägliche
+Arbeit das Benutzerhandbuch.
+
+> Einstellungen liegen in der Datenbank und werden in der Oberfläche
+> gepflegt. Ein dort gespeicherter Wert gewinnt dauerhaft gegen die `.env`-Datei.
+> Nur Infrastruktur wie Qdrant-Adresse und Datenverzeichnis steht ausschließlich in der Umgebung.
+
+# Überblick
+
+Die Administration ist ein Fenster mit Seitenleiste.
+
+![Administration, Bereich Modelle](bilder/administration/02-admin-start.png)
+
+| Gruppe | Bereich | Zweck |
+|---|---|---|
+| Modelle & Wissen | **Modelle** | Standardmodell, Anweisungen, Freigaben |
+| | **Verbindungen** | Anbindung der Sprachmodell-Dienste |
+| | **Einlesen & Modelle** | Embedding, Reranking, Bildbeschreibung |
+| | **Retrieval** | Suchprofile |
+| Werkzeuge | **Tools** | Spracheingabe, Websuche, PII-Filter, Worker |
+| Zugang | **Benutzer & Gruppen** | Konten, Rollen, Gruppen |
+| | **Authentifizierung** | LDAP und OIDC |
+| Betrieb | **Protokoll** | Aufbewahrung und Audit-Log |
+
+# Modelle und Verbindungen
+
+## Verbindungen
+
+Eine Verbindung ist ein Dienst mit OpenAI-kompatibler Schnittstelle, zum
+Beispiel vLLM oder Ollama. Mit **Neue Connection** tragen Sie Name,
+Base-URL und optional einen API-Key ein. Die Modelle der Verbindung erscheinen
+danach unter **Modelle**.
+
+![Verbindungen](bilder/administration/03-verbindungen.png)
+
+Verbindungen vom Typ `tei` oder `infinity` binden Embedding- und
+Reranking-Dienste an.
+
+## Modelle
+
+Unter **Modelle** legen Sie das **Standardmodell** fest. Pro Modell können Sie:
+
+- den Namen, die Anweisungen und die Parameter anpassen (**Konfigurieren**),
+- es im Chat ein- oder ausblenden (**Im Chat sichtbar**),
+- es für Gruppen freigeben (**Freigaben**),
+- es **Klonen** oder die **Anpassung zurücksetzen**.
+
+Die **Standard-Anweisungen für alle Modelle** legen Rolle, Sprache und Stil
+fest. Die Regeln für Werkzeuge und Quellenangaben sind fest eingebaut.
+
+Die **Denkstufe** ist pro Modell einstellbar. Benutzer können sie im Chat für
+eine Anfrage überschreiben.
+
+# Einlesen und Suche
+
+## Einlesen und Modelle
+
+Hier wählen Sie das Embedding-Modell, das Reranking-Modell sowie die Modelle
+für Bildbeschreibung, Kontextanreicherung und Tabellen. Sind für die
+Aufgaben keine eigenen Modelle gewählt, nutzt die Anwendung das
+Standardmodell.
+
+![Einlesen und Modelle](bilder/administration/04-einlesen.png)
+
+> Ein Wechsel des Embedding-Modells erfordert ein neues Einlesen der
+> betroffenen Knowledge-Bereiche. Die Oberfläche weist darauf hin und bietet
+> **Alle neu indexieren** an. Bis dahin funktioniert die Suche mit dem
+> bisherigen Index weiter.
+
+Modelle laden erst bei Gebrauch. Bei Embedding- und Reranking-Diensten
+(TEI, Infinity) lädt die Anwendung lokal nur das BM25-Modell für die
+Stichwortsuche.
+
+## Retrieval-Profile
+
+Ein Profil bestimmt, wie Textstellen gesucht werden.
+
+![Retrieval-Profile](bilder/administration/05-retrieval.png)
+
+| Profil | Eigenschaft |
+|---|---|
+| **Standard** | Hybridsuche aus Stichwort- und Bedeutungssuche, mit Reranking |
+| **Gründlich** | Formuliert die Frage mehrfach um, langsamer, für vage Fragen |
+| **Schnell** | Ohne Neusortierung, am schnellsten |
+
+Mit **Neues Profil** legen Sie eigene Profile an. Ein Knowledge ist einem
+Profil zugeordnet; mit der Profilprüfung am Knowledge testen Sie Fragen und
+sehen die Zwischenschritte der Suche.
+
+# Tools
+
+Unter **Tools** richten Sie Zusatzdienste ein: **Spracheingabe**
+(Sprache-zu-Text), **Websuche** (SearXNG), den **PII-Filter** und die
+Tool-Worker.
+
+![Tools](bilder/administration/06-tools.png)
+
+## PII-Filter
+
+Der Filter maskiert personenbezogene Daten, bevor Text die Anwendung Richtung
+Sprachmodell verlässt. Er arbeitet fail-closed: Ist er aktiv, aber nicht
+erreichbar, wird die Nachricht nicht gesendet. Der Test in diesem Bereich
+prüft auch einen langen Text.
+
+## Websuche
+
+Die Websuche nutzt eine SearXNG-Instanz. Ist der PII-Filter aktiv, werden
+Suchanfragen und Ergebnisse maskiert, außer Sie erlauben ausdrücklich
+unmaskierte Suchen.
+
+## Prompts
+
+Der Schalter **Prompts anbieten** schaltet die gespeicherten Prompts für alle
+Nutzer ab: Die Seite **Prompts** und das „/“-Menü im Chat verschwinden, die
+Schnittstelle antwortet nicht mehr. Bereits gespeicherte Prompts bleiben
+erhalten. Das Recht, Prompts anzulegen und freizugeben, steuern die Rollen
+(Rolle `user` darf anlegen, `editor` zusätzlich freigeben).
+
+## Tool-Worker
+
+Alles, was Code, Datenbanken oder fremde Webseiten berührt, läuft in
+getrennten Containern:
+
+| Rolle | Aufgabe |
+|---|---|
+| `pandas` | Tabellenauswertung, Diagramme, Word/ODT zu PDF |
+| `sql` | Nur lesende Abfragen von SQL-Knowledge |
+| `fetch` | Seitenabruf für DeepResearch, nur öffentliche Adressen |
+
+Tragen Sie die Adresse jedes Workers ein. Das Token (`TOOL_WORKER_TOKEN`)
+steht in der `.env`. Ohne erreichbaren Worker wird die zugehörige Funktion
+nicht angeboten; es gibt keinen Ersatz innerhalb der Anwendung. Limits für
+Zeit, Speicher und Ausgabe stellen Sie hier ein.
+
+# Benutzer und Zugang
+
+## Benutzer, Gruppen und Rollen
+
+![Benutzer und Gruppen](bilder/administration/07-benutzer.png)
+
+| Rolle | Rechte |
+|---|---|
+| `admin` | Alles, einschließlich Administration |
+| `editor` | Eigenes Knowledge und alles, was einer eigenen Gruppe freigegeben ist |
+| `user` | Chat und eigenes Arbeiten, Freigeben nur nach Einstellung |
+
+Gruppen steuern, wer ein Knowledge oder Modell sehen darf. Legen Sie
+Gruppen an und weisen Sie Benutzer zu.
+
+## Authentifizierung
+
+Die lokale Anmeldung bleibt immer erhalten. Zusätzlich binden Sie LDAP oder
+OIDC an.
+
+![Authentifizierung](bilder/administration/08-authentifizierung.png)
+
+- Mit **Rolle neuer externer Konten** legen Sie die Standardrolle fest.
+- Gruppen werden nicht importiert. Eine Gruppe mit demselben Namen wie im
+  Verzeichnis nimmt Mitglieder beim Login automatisch auf.
+- Die **Öffentliche Adresse der App** wird für den OIDC-Rückruf benötigt.
+
+# Betrieb
+
+## Protokoll und Aufbewahrung
+
+Unter **Protokoll** stellen Sie ein, nach wie vielen Tagen Chats archiviert
+und gelöscht werden (0 = nie). Darunter listet das Audit-Log Zeit, Konto,
+Aktion, Objekt und IP-Adresse jeder Konfigurationsänderung und Anmeldung.
+
+![Protokoll](bilder/administration/09-protokoll.png)
+
+## Sicherung
+
+Sichern Sie die Postgres-Datenbank (`pg_dump`), das Daten-Volume und die
+Qdrant-Daten. Das Volume `pgdata` darf nicht gelöscht werden.
+
+## Fehlersuche
+
+| Symptom | Ursache und Abhilfe |
+|---|---|
+| Einstellungen nach Neustart weg | Volume `pgdata` wurde gelöscht |
+| Word/ODT ohne Vorschau | Pandas-Worker fehlt oder Image ohne LibreOffice: `docker compose build tool-worker` |
+| DeepResearch ausgegraut | Websuche am Modell, Recht zum Anlegen und `tool-worker-fetch` prüfen |
+| Chat meldet PII-Filter nicht erreichbar | Adresse und Test unter **Tools** prüfen |
