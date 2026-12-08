@@ -271,8 +271,8 @@ export function AdminModelsPage() {
                         <Switch
                           checked={m.visible}
                           onCheckedChange={(v) => void setVisible(m, v)}
-                          aria-label="Im Chat sichtbar"
-                          title="Im Chat sichtbar"
+                          aria-label="Modell aktiv"
+                          title="Aktiv (aus = auch im Chat, beim Einlesen und in Abfragen gesperrt)"
                         />
                         <Button
                           variant="ghost"

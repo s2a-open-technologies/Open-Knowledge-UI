@@ -315,8 +315,10 @@ def default_model_ref() -> str:
     if ref:
         try:
             kind, key, _ = store.parse_ref(ref)
-            if (kind == "base" and store.get_connection(key)) or (
-                kind == "clone" and store.get_model_config(ref)
+            hidden = store.get_model_config(ref)
+            if (hidden is not None and not hidden["visible"]) is False and (
+                (kind == "base" and store.get_connection(key))
+                or (kind == "clone" and hidden)
             ):
                 return ref
         except ValueError:
@@ -348,6 +350,9 @@ def resolve_model(ref: str | None = None) -> ResolvedModel:
         raise ModelUnavailableError(str(e)) from None
 
     cfg = store.get_model_config(ref)
+    # Abgeschaltete Modelle sind wirklich aus: nicht nur aus der Liste, auch fuer Chat, Einlesen, Abfrage-Umformung
+    if cfg is not None and not cfg["visible"]:
+        raise ModelUnavailableError("Das Modell ist deaktiviert.")
     if kind == "clone":
         if not cfg:
             raise ModelUnavailableError("Das Modell existiert nicht mehr.")

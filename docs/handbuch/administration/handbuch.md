@@ -49,7 +49,7 @@ Reranking-Dienste an.
 Unter **Modelle** legen Sie das **Standardmodell** fest. Pro Modell können Sie:
 
 - den Namen, die Anweisungen und die Parameter anpassen (**Konfigurieren**),
-- es im Chat ein- oder ausblenden (**Im Chat sichtbar**),
+- es ein- oder ausschalten (**Aktiv**; ein abgeschaltetes Modell ist überall gesperrt, nicht nur im Chat ausgeblendet),
 - es für Gruppen freigeben (**Freigaben**),
 - es **Klonen** oder die **Anpassung zurücksetzen**.
 

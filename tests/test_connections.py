@@ -257,3 +257,17 @@ def test_unreachable_or_non_llm_connections_are_no_error(db, monkeypatch):
     tei = store.create_connection("TEI", "http://tei.lan", "", kind="tei")
     assert registry.apply_discovered_contexts(tei["id"]) == 0
     assert registry.apply_discovered_contexts(99999) == 0
+
+
+def test_a_switched_off_model_cannot_be_resolved_and_is_no_default(conn):
+    from app.llm import registry
+
+    ref = store.make_base_ref(conn["id"], "qwen")
+    assert registry.resolve_model(ref).model_id == "qwen"
+    store.save_model_config(ref, {"visible": False})
+    with pytest.raises(registry.ModelUnavailableError, match="deaktiviert"):
+        registry.resolve_model(ref)
+    store.set_default_model(ref)
+    assert registry.default_model_ref() != ref  # abgeschaltetes Standardmodell gilt als nicht gesetzt
+    store.save_model_config(ref, {"visible": True})
+    assert registry.resolve_model(ref).model_id == "qwen"
