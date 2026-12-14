@@ -2,7 +2,7 @@
 # --- Stage 1: React-Frontend bauen -------------------------------------------
 # Separater Node-Build-Layer; das Ergebnis (statische Assets) wird in das
 # Runtime-Image kopiert. Node ist zur Laufzeit nicht noetig.
-FROM node:26-slim@sha256:0d1e33586362bb9e608c4e751e7a9e7edb55c9ac11461ed5666af696cc461dd4 AS frontend
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS frontend
 
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./frontend/
