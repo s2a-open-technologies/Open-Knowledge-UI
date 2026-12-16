@@ -134,7 +134,7 @@ def build_chat_llm(
         kwargs["timeout"] = timeout
 
     # Thinking/Reasoning:
-    # - Ollama nutzt reasoning_effort (none/low/medium/high/max).
+    # - OpenAI-kompatible Server nutzen reasoning_effort (none/low/medium/high/xhigh).
     # - llama.cpp parst Think-Tags standardmaessig und liefert Thinking als
     #   reasoning_content, das langchain-openai (v1.x) nicht in additional_kwargs
     #   durchreicht. Daher reasoning_format=none: die Tags bleiben inline im

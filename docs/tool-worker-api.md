@@ -4,7 +4,7 @@ Der Tool-Worker führt Code, fremde Programme und Abrufe aus dem Internet getren
 
 - **`pandas`** (Dienst `tool-worker`): Auswertungen auf CSV/Excel (`run_pandas`) mit Pandas, NumPy, SciPy, statsmodels, DuckDB und Plotly-Diagrammen sowie die Office-Umwandlung (LibreOffice) für die Seitenvorschau und den PDF-Download. Ohne Netz.
 - **`sql`** (Dienst `tool-worker-sql`): nur lesende Abfragen an fremde Datenbanken (siehe unten und `docs/sql-knowledge.md`).
-- **`fetch`** (Dienst `tool-worker-fetch`): holt Webseiten für DeepResearch (siehe unten).
+- **`fetch`** (Dienst `tool-worker-fetch`, der „Netz-Worker“): holt Webseiten für DeepResearch und startet MCP-Server als Prozess (`npx`/`uvx`, siehe unten).
 
 Die App (Rechte, Chat, Schlüssel, Datenbank) und der Worker teilen nichts außer einem Token und einem lesenden Datenordner.
 
@@ -132,7 +132,7 @@ Umgebung (Rolle sql): `TOOL_WORKER_ROLE=sql`, `TOOL_WORKER_SQLITE_DIR` (Standard
 
 ## Rolle `fetch` (DeepResearch)
 
-Dritter Dienst `tool-worker-fetch` (`TOOL_WORKER_ROLE=fetch`). Er bedient nur `POST /v1/fetch`; die anderen Rollen antworten dort 404, er selbst auf `/v1/pandas`, `/v1/office/*` und `/v1/sql/*` ebenso. Er hängt als einziger Dienst im Netz `fetch-worker-net`: Ausgang ins Internet, aber kein Weg zu Postgres, Qdrant, Redis, den anderen Workern oder der App-Oberfläche. Die App ruft nie selbst fremde Adressen ab.
+Dritter Dienst `tool-worker-fetch` (`TOOL_WORKER_ROLE=fetch`). Er bedient nur `POST /v1/fetch` und `POST /v1/mcp`; die anderen Rollen antworten dort 404, er selbst auf `/v1/pandas`, `/v1/office/*` und `/v1/sql/*` ebenso. Er hängt als einziger Dienst im Netz `fetch-worker-net`: Ausgang ins Internet, aber kein Weg zu Postgres, Qdrant, Redis, den anderen Workern oder der App-Oberfläche. Die App ruft nie selbst fremde Adressen ab.
 
 Körper: `{"url": "https://…", "limits": {"timeout_s": 15, "max_chars": 200000}}`. Antwort `200`:
 
@@ -159,3 +159,9 @@ Nicht abrufbare Seiten kommen als `200 {"ok": false, "error": "…"}` (Text für
 Einstellungen der App (DB, *Administration › Tools*): `FETCH_WORKER_URL` (Standard `http://tool-worker-fetch:8090`), `FETCH_TIMEOUT_S` (15), `FETCH_MAX_PAGES` (15), `FETCH_MAX_CHARS` (200000). Umgebung des Workers: `TOOL_WORKER_ROLE=fetch`, `TOOL_WORKER_TOKEN`.
 
 **Ohne erreichbaren Worker** gibt es DeepResearch nicht: der Schalter im Chat ist aus, und eine Anfrage mit `research: true` wird mit „DeepResearch ist nicht verfügbar“ abgelehnt. Dasselbe gilt für die anderen Rollen: sind `tool-worker` oder `tool-worker-sql` nicht erreichbar, bekommt der Agent `run_pandas` bzw. die SQL-Werkzeuge gar nicht erst angeboten (`app/agent/toolworker/availability.py`, kurzer Zwischenspeicher von 5 s), und beim SQL-Knowledge sagt der Chat, dass die Abfrage gerade nicht möglich ist.
+
+### MCP-Server als Prozess (`POST /v1/mcp`, Rolle `fetch`)
+
+Körper: `{"command": "npx"|"uvx", "args": ["-y", "paket"], "env": {"TOKEN_NAME": "…"}, "tool": null|"name", "arguments": {…}, "limits": {"timeout_s": 60, "max_chars": 20000}}`. Ohne `tool` listet der Worker die Werkzeuge (`{"ok": true, "tools": [{name, description, schema}]}`), mit `tool` ruft er eines auf (`{"ok": true, "text", "is_error"}`); Fehler kommen als `{"ok": false, "error": "…"}` mit festen deutschen Texten.
+
+Pro Anfrage ein Prozess über stdio (Quelle: `tool_worker/mcp_stdio.py`, Tests `tests/test_tool_worker_mcp.py`): gestartet, benutzt, beendet. Erlaubt sind nur `npx` und `uvx`, höchstens 30 Argumente und 10 Umgebungsvariablen; `PATH`, `HOME`, `LD_*`, `NODE_*` und `PYTHONPATH` sind gesperrt. Der Prozess bekommt nur die übergebenen Variablen (das Token des Nutzers) und die Cache-Pfade, nicht die Umgebung des Workers. Pakete und Cache liegen im Volume `mcp-cache` (`/cache`); der erste Start lädt das Paket aus npm bzw. PyPI und braucht deshalb länger. Das Zeitlimit der App ist mindestens 60 Sekunden.

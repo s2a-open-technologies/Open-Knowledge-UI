@@ -10,7 +10,7 @@ import {
 import { api, setUnauthorizedHandler } from "@/lib/api";
 import type { AuthUser } from "@/lib/types";
 
-// Höchstens alle 5 Minuten ein Signal (die Sitzung läuft nach 30 Minuten Leerlauf ab)
+// Höchstens alle 5 Minuten ein Signal (die Sitzung läuft nach 2 Stunden Leerlauf ab)
 export const KEEPALIVE_EVERY_MS = 5 * 60 * 1000;
 
 interface AuthContextValue {
@@ -52,7 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   // Solange jemand bedient (Klick, Taste), hält ein Signal die Sitzung wach. Das Cookie läuft nach
-  // 30 Minuten ohne Aktivität ab; der Chat läuft über einen WebSocket und kann es nicht erneuern.
+  // 2 Stunden ohne Aktivität ab; der Chat läuft über einen WebSocket und kann es nicht erneuern.
   useEffect(() => {
     if (user === null) return;
     let last = Date.now();

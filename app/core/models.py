@@ -530,6 +530,50 @@ class SkillFile(Base):
     size = Column(Integer, nullable=False, default=0)
 
 
+class McpServer(Base):
+    """MCP-Server eines Nutzers (Streamable HTTP oder Prozess im Netz-Worker). Wird wie ein Skill freigegeben."""
+
+    __tablename__ = "mcp_servers"
+    __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_mcp_owner_name"),)
+
+    id = Column(Integer, primary_key=True)
+    owner_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name = Column(String(40), nullable=False)
+    description = Column(String(300), nullable=False, default="")
+    url = Column(String(500), nullable=False, default="")  # leer bei transport=stdio
+    # http: Adresse eines laufenden Servers; stdio: npx/uvx-Prozess im Netz-Worker (command, args, token_env)
+    transport = Column(String(10), nullable=False, default="http")
+    command = Column(String(10), nullable=False, default="")
+    args = Column(Text, nullable=False, default="[]")  # JSON-Liste
+    token_env = Column(String(100), nullable=False, default="")  # Name der Umgebungsvariablen fuer das Token
+    # shared: ein Token des Besitzers fuer alle; per_user: jeder hinterlegt sein eigenes
+    auth_mode = Column(String(10), nullable=False, default="per_user")
+    owner_token = Column(EncryptedText)
+    disabled_tools = Column(Text, nullable=False, default="[]")  # JSON-Liste abgeschalteter Werkzeuge
+    is_public = Column(Boolean, nullable=False, default=False)
+    last_error = Column(String(300))
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class McpCredential(Base):
+    """Eigenes Token eines Nutzers fuer einen MCP-Server (Modus per_user)."""
+
+    __tablename__ = "mcp_credentials"
+    __table_args__ = (UniqueConstraint("server_id", "user_id", name="uq_mcp_cred"),)
+
+    id = Column(Integer, primary_key=True)
+    server_id = Column(
+        Integer, ForeignKey("mcp_servers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token = Column(EncryptedText, nullable=False)
+
+
 class AuditLog(Base):
     """Revisionssicheres Protokoll sicherheitsrelevanter Ereignisse (Anmeldung, Verwaltung, Freigaben)."""
 

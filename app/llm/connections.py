@@ -40,7 +40,7 @@ from app.core.settings_service import SettingsService
 logger = getLogger(__name__)
 
 CONNECTION_KINDS = ("llm", "tei", "infinity")
-THINKING_LEVELS = ("none", "low", "medium", "high", "max")
+THINKING_LEVELS = ("none", "low", "medium", "high", "xhigh")
 
 # key -> (Typ, Minimum, Maximum)
 PARAM_SPECS: dict[str, tuple[type, float | None, float | None]] = {

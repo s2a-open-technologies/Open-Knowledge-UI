@@ -175,6 +175,23 @@ class ToolWorkerClient:
             raise FetchRefused(str(body.get("error") or "Die Seite lässt sich nicht abrufen."))
         return body
 
+    def mcp(self, payload: dict, *, timeout_s: float, max_chars: int) -> dict:
+        """MCP-Server als Prozess im Netz-Worker: ``{"ok", "tools"}`` bzw. ``{"ok", "text", "is_error"}`` oder
+        ``{"ok": False, "error"}``. ``ToolWorkerUnavailable`` bei Ausfall des Workers."""
+        status, body = self._call(
+            "POST",
+            "/v1/mcp",
+            {**payload, "limits": {"timeout_s": timeout_s, "max_chars": max_chars}},
+            timeout_s + NETWORK_MARGIN_S,
+        )
+        if status == 401:
+            raise ToolWorkerUnavailable("Der Netz-Worker lehnt die Zugangsdaten ab (TOOL_WORKER_TOKEN prüfen).")
+        if status in (400, 413) or not isinstance(body, dict):
+            return {"ok": False, "error": "Der Worker hat die Anfrage abgelehnt."}
+        if status != 200:
+            raise ToolWorkerUnavailable("Der Netz-Worker ist nicht verfügbar.")
+        return body
+
     def office_to_pdf(self, data: bytes, suffix: str, timeout_s: float = 120) -> bytes:
         """Word/ODT als PDF (LibreOffice im Worker). Raises ``ToolWorkerUnavailable``, wenn das nicht klappt."""
         status, body = self._call(

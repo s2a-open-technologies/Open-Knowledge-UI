@@ -58,10 +58,12 @@ class ChatMessage(BaseModel):
     # Letztes Frage-Antwort-Paar der Session ersetzen ("Neu erzeugen")
     regenerate: bool = False
     research: bool = False  # DeepResearch-Modus (Websuche -> eigenes Knowledge)
-    # Denkstufe nur fuer diese Frage (none/low/medium/high/max); leer = so, wie das Modell eingestellt ist
+    # Denkstufe nur fuer diese Frage (none/low/medium/high/xhigh); leer = so, wie das Modell eingestellt ist
     thinking: str | None = None
     # Gewaehlter Skill (ID) fuer diese Nachricht; leer = keiner
     skill: int | None = None
+    # Gewaehlte MCP-Server (IDs) fuer diese Nachricht; leer = keine
+    mcp_ids: list[int] = []
 
     @field_validator("thinking")
     @classmethod

@@ -149,12 +149,15 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    pids_limit: 128
-    mem_limit: 512m
+    pids_limit: 256
+    mem_limit: 1g
     cpus: 1
     environment:
       - TOOL_WORKER_TOKEN=${TOOL_WORKER_TOKEN:?TOOL_WORKER_TOKEN in .env setzen (z. B. openssl rand -hex 32)}
       - TOOL_WORKER_ROLE=fetch
+    volumes:
+      # Paket-Cache fuer MCP-Server (npx/uvx), damit sie nicht bei jedem Aufruf neu geladen werden
+      - mcp-cache:/cache
     networks:
       - fetch-worker-net
 
@@ -285,4 +288,5 @@ volumes:
   app-data:
   fastembed-cache:
   hf-cache:
+  mcp-cache:
   entityguard-data:

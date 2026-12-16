@@ -1,8 +1,7 @@
-import { Brain } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { THINKING_LEVELS, defaultThinkingText } from "@/lib/thinking";
+import { nextThinking, thinkingLabel } from "@/lib/thinking";
 
-/** Denkstufe nur für die nächsten Fragen; leer = Einstellung des Modells. */
+/** Denkstufe nur für die nächsten Fragen; Klick schaltet weiter, leer = Einstellung des Modells. */
 export function ThinkingPicker({
   value,
   modelDefault,
@@ -12,29 +11,19 @@ export function ThinkingPicker({
   modelDefault?: string;
   onChange: (value: string) => void;
 }) {
+  const shown = value || modelDefault || "none";
   return (
-    <label
+    <button
+      type="button"
+      onClick={() => onChange(nextThinking(value))}
+      aria-label={`Denkstufe: ${thinkingLabel(shown)}${value ? "" : " (Modellstandard)"}`}
       className={cn(
-        "flex h-7 items-center gap-1 rounded-full border px-2 text-xs transition-colors",
-        value ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-hover",
+        "rounded-full px-2 py-1 text-xs font-medium text-emerald-600 transition-colors hover:bg-hover dark:text-emerald-400",
+        !value && "opacity-60",
       )}
-      title="Denkstufe des Modells für diesen Chat. Ohne Auswahl gilt die Einstellung des Modells. Mehr Denken dauert länger, hilft aber bei DeepResearch und schwierigen Fragen."
+      title="Denkstufe für diesen Chat, Klick schaltet weiter: Modellstandard → Niedrig → Hoch → Sehr hoch → Aus. Mehr Denken dauert länger, hilft aber bei DeepResearch und schwierigen Fragen."
     >
-      <Brain className="size-3.5" />
-      <span className="sr-only">Denkstufe</span>
-      <select
-        aria-label="Denkstufe"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="cursor-pointer bg-transparent text-xs outline-none"
-      >
-        <option value="">{defaultThinkingText(modelDefault)}</option>
-        {THINKING_LEVELS.map((l) => (
-          <option key={l.value} value={l.value}>
-            {l.label}
-          </option>
-        ))}
-      </select>
-    </label>
+      Denken: {thinkingLabel(shown)}
+    </button>
   );
 }

@@ -41,6 +41,7 @@ from app.core.database_service import get_db_service
 from app.core.models import (
     Group,
     Knowledge,
+    McpServer,
     ModelConfig,
     Prompt,
     ResourceGrant,
@@ -51,7 +52,7 @@ from app.llm import connections as models_store
 
 logger = getLogger(__name__)
 
-RESOURCE_TYPES = ("knowledge", "model", "prompt", "skill")
+RESOURCE_TYPES = ("knowledge", "model", "prompt", "skill", "mcp")
 PRINCIPAL_TYPES = ("user", "group")
 LEVELS = ("read", "write")
 
@@ -175,6 +176,8 @@ def _resource(db, rtype: str, rid: str | int):
         return db.query(Prompt).filter_by(id=int(rid)).first()
     if rtype == "skill":
         return db.query(Skill).filter_by(id=int(rid)).first()
+    if rtype == "mcp":
+        return db.query(McpServer).filter_by(id=int(rid)).first()
     return db.query(ModelConfig).filter_by(id=int(rid)).first()
 
 

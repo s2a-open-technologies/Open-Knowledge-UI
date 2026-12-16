@@ -29,6 +29,7 @@ import {
 import { ChatSocket, type ChatStreamEvent } from "@/lib/chatSocket";
 import { webSearchBlocked } from "@/lib/webSearch";
 import { usePrompts } from "@/lib/usePrompts";
+import { useMcp } from "@/lib/useMcp";
 import { useSkills } from "@/lib/useSkills";
 import type { SkillItem } from "@/lib/skills";
 import {
@@ -142,6 +143,9 @@ export function ChatPage() {
   }, [input]);
   const promptList = usePrompts();
   const skillList = useSkills();
+  const mcpList = useMcp();
+  // Gewählte MCP-Server: gelten für die nächsten Fragen, bis man sie abwählt
+  const [mcpSelected, setMcpSelected] = useState<number[]>([]);
   // Gewählter Skill: gilt für alle weiteren Nachrichten, bis er entfernt wird
   const [skill, setSkill] = useState<SkillItem | null>(null);
   const [knowledge, setKnowledge] = useState<Knowledge[]>([]);
@@ -432,6 +436,7 @@ export function ChatPage() {
             research: (research && researchAvailable) || undefined,
             thinking: thinking || undefined,
             skill: skill?.id,
+            mcp_ids: mcpSelected.length ? mcpSelected : undefined,
           },
           (event) => {
             if (event.done && event.session_id) {
@@ -481,6 +486,7 @@ export function ChatPage() {
       researchAvailable,
       thinking,
       skill,
+      mcpSelected,
       adoptSession,
       reloadSessions,
       handleEvent,
@@ -598,6 +604,9 @@ export function ChatPage() {
       skills={skillList.enabled ? skillList.skills : []}
       skill={skill}
       onSelectSkill={setSkill}
+      mcpServers={mcpList.enabled ? mcpList.servers : []}
+      mcpSelected={mcpSelected}
+      onSelectMcp={setMcpSelected}
       piiActive={piiActive}
       textareaRef={textareaRef}
     />

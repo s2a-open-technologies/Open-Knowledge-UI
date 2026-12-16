@@ -87,10 +87,11 @@ Unter der Antwort stehen außerdem **Antwort kopieren** und **Neu erzeugen**.
 
 ## Denkstufe
 
-Neben dem Modell wählen Sie die **Denkstufe** (**Aus**, **Niedrig**,
-**Mittel**, **Hoch**, **Maximal**). **Modellstandard** übernimmt die
-Einstellung des Modells. Höhere Stufen brauchen mehr Zeit und liefern bei
-schwierigen Fragen und bei DeepResearch bessere Ergebnisse.
+Unten rechts neben dem Senden-Knopf steht die **Denkstufe** in grüner Schrift
+(„Denken: …“). Jeder Klick schaltet weiter: **Modellstandard** (übernimmt die
+Einstellung des Modells), **Niedrig**, **Hoch**, **Sehr hoch**, **Aus**. Höhere
+Stufen brauchen mehr Zeit und liefern bei schwierigen Fragen und bei
+DeepResearch bessere Ergebnisse.
 
 ## Dateien anhängen
 
@@ -125,6 +126,38 @@ Prompts legen Sie unter **Prompts** in der Seitenleiste an. Mit **Freigeben**
 oder alle sichtbar; andere können ihn nutzen, aber nicht ändern.
 
 > Fehlt der Eintrag **Prompts**, hat Ihre Administration die Funktion abgeschaltet.
+
+## MCP-Server
+
+Ein **MCP-Server** gibt dem Modell zusätzliche Werkzeuge, zum Beispiel um in
+einem anderen System etwas nachzuschlagen oder anzulegen. Die Seite
+**MCP-Server** in der Seitenleiste zeigt Ihre eigenen und die mit Ihnen
+geteilten Server. Mit dem entsprechenden Recht legen Sie mit **Neuer Server**
+einen an. Entweder verbinden Sie einen laufenden Server über seine Adresse, oder
+Sie lassen ein Programm starten (**npx** oder **uvx**, z. B. `-y
+@modelcontextprotocol/server-github`). Das Programm läuft im Netz-Worker, nicht
+in der App; der erste Start lädt das Paket und dauert etwas. Dazu wählen Sie die
+Art der Anmeldung (bei Programmen nennen Sie zusätzlich die Umgebungsvariable,
+in der das Programm sein Token erwartet, z. B. `GITHUB_TOKEN`):
+
+- **Ohne Token:** Der Server braucht keine Anmeldung.
+- **Gemeinsames Token (deins):** Alle, die den Server nutzen, arbeiten mit
+  Ihrem Token und damit mit Ihren Rechten am Server.
+- **Jeder mit eigenem Token:** Wer den Server nutzen will, trägt unter **Mein
+  Token** sein eigenes ein. Der Server erkennt die Person und entscheidet selbst,
+  was sie darf. Ohne eigenes Token ist der Server für sie gesperrt.
+
+Mit **Testen** prüfen Sie die Verbindung und sehen die Werkzeuge; einzelne
+können Sie abschalten. Mit **Freigeben** machen Sie den Server für Personen,
+Gruppen oder alle nutzbar. Die Adresse und Ihr Token sehen andere nie.
+
+Im Chat wählen Sie neben dem Modell unter **MCP**, welche Server für die
+nächsten Fragen gelten. Die Antworten der Server laufen wie alles andere durch
+den PII-Filter. Das Modell darf Werkzeuge, die etwas verändern, nur auf Ihren
+ausdrücklichen Wunsch aufrufen.
+
+> Fehlt der Eintrag **MCP-Server**, hat Ihre Administration die Funktion
+> abgeschaltet oder Sie dürfen keine eigenen Server anlegen.
 
 ## Diagramme und Auswertungen
 

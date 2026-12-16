@@ -9,16 +9,17 @@ WORKDIR /srv
 # LibreOffice nur fuer die Seitenvorschau von Word/ODT (POST /v1/office/to-pdf, Pandas-Rolle: ohne Netz,
 # nicht als root). Schriften mit gleichen Metriken wie Arial/Times/Calibri, damit Umbrueche halten.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libreoffice-writer fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core \
+    nodejs npm libreoffice-writer fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core \
     && apt-get clean && rm -rf /var/lib/apt/lists/* \
     && rm -rf /usr/lib/libreoffice/share/gallery /usr/lib/libreoffice/share/template
 
-RUN pip install "pandas>=2.2" "numpy>=1.26" "openpyxl>=3.1.5" "charset-normalizer>=3.3" "duckdb>=1.4" "scipy>=1.14" "statsmodels>=0.14" "plotly>=6" "httpx>=0.28" "trafilatura>=2.1" "fastapi>=0.162" "uvicorn>=0.54" "pydantic>=2.12" \
+RUN pip install "pandas>=2.2" "numpy>=1.26" "openpyxl>=3.1.5" "charset-normalizer>=3.3" "duckdb>=1.4" "scipy>=1.14" "statsmodels>=0.14" "plotly>=6" "httpx>=0.28" "trafilatura>=2.1" "fastapi>=0.162" "uvicorn>=0.54" "pydantic>=2.12" "mcp>=1.30.0" "uv>=0.5" \
     "sqlalchemy>=2.0" "psycopg[binary]>=3.2" "pymysql>=1.1" "pymssql>=2.3" "sqlglot>=25.0" \
     && find /usr/local/lib/python3.14/site-packages -type d \( -name tests -o -name test \) -prune -exec rm -rf {} +
 
 COPY tool_worker /srv/tool_worker
-RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin worker
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin worker \
+    && mkdir -p /cache && chown 10001:10001 /cache
 USER 10001
 
 EXPOSE 8090

@@ -51,6 +51,8 @@ const ACTIONS: { value: string; label: string }[] = [
   { value: "password_reset_by_admin", label: "Passwort durch Admin gesetzt" },
   { value: "config_change", label: "Konfiguration geändert" },
   { value: "document_view", label: "Fremdes Dokument angesehen" },
+  { value: "mcp_call", label: "MCP-Werkzeug aufgerufen" },
+  { value: "mcp_server_change", label: "MCP-Server geändert" },
 ];
 
 const PAGE_SIZE = 100;

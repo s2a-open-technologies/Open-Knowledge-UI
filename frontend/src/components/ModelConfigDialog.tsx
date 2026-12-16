@@ -72,7 +72,7 @@ function InheritToggle({
   );
 }
 
-const THINKING = ["none", "low", "medium", "high", "max"];
+const THINKING = ["none", "low", "medium", "high", "xhigh"];
 const DEFAULT_THINKING = "default";
 
 interface ModelConfigDialogProps {

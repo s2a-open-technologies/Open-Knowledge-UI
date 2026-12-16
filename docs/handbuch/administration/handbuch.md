@@ -57,7 +57,8 @@ Die **Standard-Anweisungen für alle Modelle** legen Rolle, Sprache und Stil
 fest. Die Regeln für Werkzeuge und Quellenangaben sind fest eingebaut.
 
 Die **Denkstufe** ist pro Modell einstellbar. Benutzer können sie im Chat für
-eine Anfrage überschreiben.
+eine Anfrage überschreiben. Die Stufen sind `none`, `low`, `medium`, `high` und
+`xhigh` (so erwarten sie OpenAI-kompatible Server).
 
 # Einlesen und Suche
 
@@ -123,6 +124,37 @@ Nutzer ab: Die Seite **Prompts** und das „/“-Menü im Chat verschwinden, die
 Schnittstelle antwortet nicht mehr. Bereits gespeicherte Prompts bleiben
 erhalten. Das Recht, Prompts anzulegen und freizugeben, steuern die Rollen
 (Rolle `user` darf anlegen, `editor` zusätzlich freigeben).
+
+## MCP-Server
+
+Der Schalter **MCP-Server anbieten** (Standard: aus) schaltet den Bereich
+**MCP-Server** und die Auswahl im Chat ein. Die Administration verwaltet keine
+Server; jeder Nutzer mit dem Recht **Eigene MCP-Server anlegen** (Rollen `editor`
+und `admin`) verbindet seine eigenen und gibt sie mit dem Recht **MCP-Server
+freigeben** an Personen oder Gruppen frei. Bedenken Sie vor dem Einschalten:
+
+- Die App ruft die hinterlegten Adressen selbst auf (Streamable HTTP, keine
+  Weiterleitungen, Adressen im lokalen Netz sind erlaubt, Link-Local- und
+  Metadaten-Adressen gesperrt). Vergeben Sie das Recht deshalb nur an
+  vertrauenswürdige Rollen.
+- Alternativ starten Nutzer MCP-Server als Programm (`npx` oder `uvx`). Das
+  läuft nie in der App, sondern im **Netz-Worker** (Dienst `tool-worker-fetch`,
+  derselbe, der für DeepResearch Seiten abruft): ein Prozess je Aufruf, nur
+  diese beiden Befehle, ohne Zugriff auf Daten, Datenbank und Schlüssel der App.
+  Die Pakete lädt der Worker aus npm und PyPI und legt sie im Volume `mcp-cache`
+  ab. Nach dem Update das Image neu bauen (`docker compose build tool-worker`).
+  Ein fremdes Paket läuft dort mit dem Netzzugang des Workers; vergeben Sie das
+  Recht entsprechend.
+- Tokens liegen verschlüsselt in der Datenbank und werden nie angezeigt.
+  Bei Servern mit „eigenem Token“ sieht der Zielserver den echten Nutzer und
+  prüft dessen Rechte selbst.
+- Antworten der Server gehen durch die Maskierung des PII-Filters. Die
+  Argumente, die das Modell an den Server schickt, enthalten nur, was das
+  Modell selbst gesehen hat (also maskierte Werte).
+- Jeder Aufruf steht im Protokoll (`mcp_call`), ebenso das Anlegen, Ändern und
+  Löschen eines Servers (`mcp_server_change`).
+- Zeitlimit und Antwortlänge sind in den Einstellungen `MCP_TIMEOUT_S` und
+  `MCP_MAX_RESULT_CHARS` einstellbar.
 
 ## Tool-Worker
 

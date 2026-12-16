@@ -374,6 +374,7 @@ def _tools_overview() -> dict:
                 "prompts_enabled": s.get_bool("PROMPTS_ENABLED", True),
                 "skills_enabled": s.get_bool("SKILLS_ENABLED", True),
                 "skill_scripts_enabled": s.get_bool("SKILL_SCRIPTS_ENABLED", False),
+                "mcp_enabled": s.get_bool("MCP_ENABLED", False),
             },
             # Die Websuche ist je Modell zuschaltbar, sobald SearXNG und der PII-Filter laufen
             "web_search_available": web_search_available(),
@@ -462,6 +463,8 @@ def _library_values(library: dict) -> dict[str, str]:
         values["SKILLS_ENABLED"] = "true" if library["skills_enabled"] else "false"
     if "skill_scripts_enabled" in library:
         values["SKILL_SCRIPTS_ENABLED"] = "true" if library["skill_scripts_enabled"] else "false"
+    if "mcp_enabled" in library:
+        values["MCP_ENABLED"] = "true" if library["mcp_enabled"] else "false"
     return values
 
 

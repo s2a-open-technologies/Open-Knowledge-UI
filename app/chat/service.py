@@ -416,6 +416,36 @@ def _start_skill(payload, user, session_id, scope) -> tuple[str, bool, bool, boo
     return hint, chosen, author, runnable
 
 
+MAX_MCP_SERVERS = 10
+
+
+def _start_mcp(payload, user, tools: list) -> str:
+    """Werkzeuge der gewaehlten MCP-Server an ``tools`` haengen; Ergebnis: Hinweis fuer das Modell.
+
+    Ein Server, der fehlt oder nicht antwortet, nimmt nur seine eigenen Werkzeuge mit; der Chat laeuft weiter.
+    """
+    ids = [i for i in (payload.get("mcp_ids") or []) if isinstance(i, int)][:MAX_MCP_SERVERS]
+    if not ids:
+        return ""
+    from app.mcp import client as mcp_client
+    from app.mcp import servers as mcp_servers
+
+    if not mcp_servers.enabled():
+        raise ChatError("MCP ist von der Administration abgeschaltet.")
+    ready, notes = mcp_servers.for_chat(user, ids)
+    built, more = mcp_client.build_tools(ready, user)
+    tools.extend(built)
+    notes += more
+    hint = ("\n\n" + mcp_client.HINT) if built else ""
+    if notes:
+        hint += (
+            "\n\n[Hinweis: Nicht alle gewählten MCP-Server sind nutzbar: "
+            + " ".join(notes)
+            + " Sage dem Nutzer, was fehlt, und rate keine Ergebnisse dieser Werkzeuge.]"
+        )
+    return hint
+
+
 def _sql_hints(scope: RetrievalScope) -> str:
     """Prompt-Zusatz fuer die SQL-Werkzeuge (leer ohne SQL-Quellen)."""
     if not scope.sql_sources:
@@ -565,6 +595,7 @@ def _prepare(user, payload, user_message, sess, session_id, created) -> ChatCont
             "Datenbank-Abfrage im Moment nicht möglich ist, und rate keine Werte.]"
         )
     skill_hint, skill_chosen, skill_author, skill_scripts = _start_skill(payload, user, session_id, scope)
+    hints += _start_mcp(payload, user, tools)
     tools = select_tools(
         tools, has_knowledge, has_sql, web_blocked, research, workers_down, skill_chosen, skill_author, skill_scripts
     )

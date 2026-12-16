@@ -41,6 +41,8 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("skills.create", "Eigene Skills anlegen", "Skills"),
     ("skills.share", "Skills freigeben", "Skills"),
     ("skills.scripts", "Skripte in Skills pflegen", "Skills"),
+    ("mcp.create", "Eigene MCP-Server anlegen", "MCP"),
+    ("mcp.share", "MCP-Server freigeben", "MCP"),
     ("retrieval.profiles", "Retrieval-Profile verwalten", "Retrieval"),
     ("models.manage", "Verbindungen und Modelle verwalten", "Modelle"),
     ("models.use_all", "Alle Modelle nutzen", "Modelle"),
@@ -65,6 +67,8 @@ BUILTIN: dict[str, tuple[str, ...]] = {
         "skills.create",
         "skills.share",
         "skills.scripts",
+        "mcp.create",
+        "mcp.share",
     ),
     "admin": (ALL,),
 }

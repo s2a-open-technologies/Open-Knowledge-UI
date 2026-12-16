@@ -15,6 +15,7 @@ import {
   Monitor,
   Moon,
   MessageSquare,
+  Plug,
   BookText,
   Sparkles,
   NotebookText,
@@ -46,6 +47,7 @@ import { useSessions } from "@/context/SessionsContext";
 import { roleLabel } from "@/lib/roles";
 import { useVersion } from "@/lib/useVersion";
 import { usePrompts } from "@/lib/usePrompts";
+import { useMcp } from "@/lib/useMcp";
 import { useSkills } from "@/lib/useSkills";
 import type { ChatSession } from "@/lib/types";
 
@@ -95,6 +97,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { logout, user, can } = useAuth();
   const prompts = usePrompts();
   const skills = useSkills();
+  const mcp = useMcp();
   const { pref, setPref } = useTheme();
   const { sessions, archived, remove, setArchived } = useSessions();
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -242,6 +245,18 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           >
             <Sparkles className="size-4" />
             Skills
+          </NavLink>
+        ) : null}
+        {mcp.enabled ? (
+          <NavLink
+            to="/mcp"
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              cn(itemClass(isActive), isActive && "bg-side-tint")
+            }
+          >
+            <Plug className="size-4" />
+            MCP-Server
           </NavLink>
         ) : null}
       </div>

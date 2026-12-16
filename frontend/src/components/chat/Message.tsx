@@ -15,6 +15,7 @@ import {
   Sparkles,
   Table,
   Terminal,
+  Plug,
   Wrench,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
@@ -61,6 +62,9 @@ const TOOL_META: Record<string, { label: string; icon: ReactNode }> = {
 };
 
 function toolMeta(name: string) {
+  // MCP-Werkzeuge heißen "<server>__<werkzeug>"
+  const [server, tool] = name.split("__", 2);
+  if (!TOOL_META[name] && tool) return { label: `MCP ${server}: ${tool}`, icon: <Plug className="size-4" /> };
   return TOOL_META[name] ?? { label: name, icon: <Wrench className="size-4" /> };
 }
 

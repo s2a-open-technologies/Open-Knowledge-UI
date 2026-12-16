@@ -19,7 +19,7 @@ interface ToolsOverview {
   stt: { base_url: string; model: string; mode: string; enabled: boolean; has_key: boolean };
   search: { url: string; categories: string; allow_unmasked: boolean };
   pii: { url: string; enabled: boolean; has_key: boolean; timeout_s?: number; max_chars?: number };
-  library?: { prompts_enabled: boolean; skills_enabled: boolean; skill_scripts_enabled: boolean };
+  library?: { prompts_enabled: boolean; skills_enabled: boolean; skill_scripts_enabled: boolean; mcp_enabled: boolean };
   web_search_available: boolean;
   web_search_masked: boolean;
 }
@@ -71,7 +71,7 @@ export function AdminToolsPage() {
   const [stt, setStt] = useState({ base_url: "", model: "", mode: "auto", enabled: true, api_key: "" });
   const [search, setSearch] = useState({ url: "", categories: "general", allow_unmasked: false });
   const [pii, setPii] = useState({ url: "", enabled: true, api_key: "", timeout_s: 10, max_chars: 12000 });
-  const [library, setLibrary] = useState({ prompts_enabled: true, skills_enabled: true, skill_scripts_enabled: false });
+  const [library, setLibrary] = useState({ prompts_enabled: true, skills_enabled: true, skill_scripts_enabled: false, mcp_enabled: false });
   const [testing, setTesting] = useState<Kind | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -83,6 +83,7 @@ export function AdminToolsPage() {
       prompts_enabled: d.library?.prompts_enabled ?? true,
       skills_enabled: d.library?.skills_enabled ?? true,
       skill_scripts_enabled: d.library?.skill_scripts_enabled ?? false,
+      mcp_enabled: d.library?.mcp_enabled ?? false,
     });
     setPii({ url: d.pii.url, enabled: d.pii.enabled, api_key: "", timeout_s: d.pii.timeout_s ?? 10, max_chars: d.pii.max_chars ?? 12000 });
   };
@@ -335,9 +336,9 @@ Antwort:  {"filtered": "Schreibe [NAME_1]",
         <Card>
           <CardContent className="space-y-3 p-4">
             <div>
-              <h2 className="font-semibold">Prompts und Skills</h2>
+              <h2 className="font-semibold">Prompts, Skills und MCP</h2>
               <p className="text-sm text-muted-foreground">
-                Gespeicherte Textvorlagen und Arbeitsanleitungen, die Nutzer im Chat mit „/“ einfügen bzw. wählen und freigeben können.
+                Gespeicherte Textvorlagen und Arbeitsanleitungen, die Nutzer im Chat mit „/“ einfügen bzw. wählen und freigeben können, dazu eigene MCP-Server als zusätzliche Werkzeuge.
               </p>
             </div>
             <SettingRow label="Prompts anbieten" hint={<>Aus: Die Seite „Prompts“ und das „/“-Menü verschwinden, die Schnittstelle antwortet nicht mehr. Gespeicherte Prompts bleiben erhalten.</>}>
@@ -357,6 +358,12 @@ Antwort:  {"filtered": "Schreibe [NAME_1]",
                 checked={library.skill_scripts_enabled}
                 disabled={!library.skills_enabled}
                 onCheckedChange={(v) => setLibrary({ ...library, skill_scripts_enabled: v })}
+              />
+            </SettingRow>
+            <SettingRow label="MCP-Server anbieten" hint={<>Nutzer mit dem Recht „Eigene MCP-Server anlegen“ verbinden externe MCP-Server, geben sie an Nutzer oder Gruppen frei und wählen sie im Chat. Aufrufe laufen über die Maskierung des PII-Filters und stehen im Protokoll. Aus: Die Seite „MCP-Server“ und die Auswahl im Chat verschwinden, gespeicherte Server bleiben erhalten.</>}>
+              <Switch
+                checked={library.mcp_enabled}
+                onCheckedChange={(v) => setLibrary({ ...library, mcp_enabled: v })}
               />
             </SettingRow>
           </CardContent>

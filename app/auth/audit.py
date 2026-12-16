@@ -66,6 +66,8 @@ PASSWORD_RESET_BY_ADMIN = "password_reset_by_admin"
 CONFIG_CHANGE = "config_change"
 # Inhalt eines Dokuments aus einem Knowledge-Bereich angesehen oder heruntergeladen
 DOCUMENT_VIEW = "document_view"
+MCP_CALL = "mcp_call"  # Werkzeug eines MCP-Servers aufgerufen (Server, Werkzeug)
+MCP_SERVER_CHANGE = "mcp_server_change"  # MCP-Server angelegt, geaendert oder geloescht
 SKILL_RUN = "skill_run"  # Skript eines Skills im Worker ausgefuehrt (Skill, Version, Skript)
 
 _MUTATING = {"POST", "PUT", "PATCH", "DELETE"}

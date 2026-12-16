@@ -16,7 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StrictStr
 
-from tool_worker import __version__, fetch, office, sandbox
+from tool_worker import __version__, fetch, mcp_stdio, office, sandbox
 from tool_worker.frames import SUFFIXES
 
 log = logging.getLogger("tool_worker")
@@ -67,6 +67,15 @@ class FetchRequest(BaseModel):
     limits: Any = None
 
 
+class McpRequest(BaseModel):
+    command: StrictStr  # npx oder uvx
+    args: list[StrictStr] = []
+    env: dict[StrictStr, StrictStr] = {}  # Token und Einstellungen des Servers (nur diese erbt der Prozess)
+    tool: StrictStr | None = None  # None: Werkzeuge auflisten, sonst dieses Werkzeug aufrufen
+    arguments: dict[StrictStr, Any] = {}
+    limits: Any = None
+
+
 class SqlRequest(BaseModel):
     connection: dict[str, Any]
     sql: Any = None
@@ -96,8 +105,8 @@ class _Guard:
             k.decode("latin-1").lower(): v.decode("latin-1")
             for k, v in scope["headers"]
         }
-        # pandas-Rolle: /v1/pandas und /v1/office/*; sql-Rolle: nur /v1/sql/*; fetch-Rolle: nur /v1/fetch
-        wanted = "sql" if path.startswith("/v1/sql/") else "fetch" if path == "/v1/fetch" else "pandas"
+        # pandas-Rolle: /v1/pandas und /v1/office/*; sql-Rolle: nur /v1/sql/*; fetch-Rolle (Netz-Worker): /v1/fetch, /v1/mcp
+        wanted = "sql" if path.startswith("/v1/sql/") else "fetch" if path in ("/v1/fetch", "/v1/mcp") else "pandas"
         if self.role != wanted:
             return await _error("Nicht gefunden", 404)(scope, receive, send)
         limit = (
@@ -151,6 +160,8 @@ def create_app(
     max_fetch_timeout_s: float = 30,
     max_fetch_bytes: int = 5 * 1024 * 1024,
     max_fetch_pdf_bytes: int = fetch.MAX_PDF_BYTES,
+    mcp_runner: Callable[..., dict] = mcp_stdio.run,
+    max_mcp_timeout_s: float = 300,
 ) -> FastAPI:
     if role not in ("pandas", "sql", "fetch"):
         raise ValueError("TOOL_WORKER_ROLE muss pandas, sql oder fetch sein")
@@ -321,6 +332,24 @@ def create_app(
         finally:
             fetcher.close()
         return {"ok": True, **page}
+
+    @app.post("/v1/mcp")
+    def mcp_run(data: McpRequest):
+        """MCP-Server als Prozess (npx/uvx): Werkzeuge auflisten (``tool`` leer) oder eines aufrufen."""
+        cap = capper(data.limits)
+        try:
+            return mcp_runner(
+                data.command,
+                list(data.args),
+                dict(data.env),
+                tool=data.tool,
+                arguments=data.arguments,
+                timeout_s=cap("timeout_s", 30, max_mcp_timeout_s),
+                max_chars=int(cap("max_chars", 100_000, 500_000)),
+            )
+        except Exception:
+            log.exception("MCP-Lauf fehlgeschlagen")
+            return _error("Interner Fehler", 500)
 
     @app.post("/v1/office/to-pdf")
     def office_to_pdf(data: OfficeRequest):

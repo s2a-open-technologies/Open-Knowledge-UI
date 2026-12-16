@@ -15,7 +15,7 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
-"""Leerlauf-Zeitlimit der Sitzung: 30 Minuten ohne Aktivitaet, danach ist eine Anmeldung noetig.
+"""Leerlauf-Zeitlimit der Sitzung: 2 Stunden ohne Aktivitaet, danach ist eine Anmeldung noetig.
 
 Das Session-Cookie traegt ``Max-Age``. Starlette schreibt es aber nur neu, wenn sich die Sitzung
 geaendert hat; ohne diese Middleware liefe die Frist also ab dem Login, egal was der Nutzer tut.
@@ -29,7 +29,7 @@ Frontend echte Bedienung ueber ``POST /api/auth/keepalive``.
 
 import time
 
-IDLE_SECONDS = 30 * 60
+IDLE_SECONDS = 2 * 60 * 60
 # Hoechstens so oft wird das Cookie neu ausgestellt
 REFRESH_EVERY_SECONDS = 60
 # Abfragen, die der Browser von allein im Takt stellt (keine Bedienung)

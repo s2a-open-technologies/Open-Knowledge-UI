@@ -7,6 +7,8 @@ import { ModelPicker } from "@/components/chat/ModelPicker";
 import { PromptMenu } from "@/components/chat/PromptMenu";
 import { ThinkingPicker } from "@/components/chat/ThinkingPicker";
 import { filterPrompts, nextPlaceholder, slashItems, slashQuery, type PromptItem, type SlashItem } from "@/lib/prompts";
+import { McpPicker } from "@/components/chat/McpPicker";
+import type { McpItem } from "@/lib/mcp";
 import type { SkillItem } from "@/lib/skills";
 import { cn } from "@/lib/utils";
 import type { ChatAttachment, Knowledge, ModelEntry } from "@/lib/types";
@@ -54,6 +56,10 @@ interface ComposerProps {
   skills?: SkillItem[];
   skill?: SkillItem | null;
   onSelectSkill?: (skill: SkillItem | null) => void;
+  /** Externe MCP-Server (leer = Auswahl wird nicht angezeigt) und die für die nächsten Fragen gewählten */
+  mcpServers?: McpItem[];
+  mcpSelected?: number[];
+  onSelectMcp?: (ids: number[]) => void;
   /** PII-Filter aktiv: kleines grünes "PII". */
   piiActive?: boolean;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -151,6 +157,9 @@ export function Composer({
   skills = [],
   skill = null,
   onSelectSkill,
+  mcpServers = [],
+  mcpSelected = [],
+  onSelectMcp,
   piiActive = false,
   textareaRef,
   placeholder = "Frag etwas zu deinem Wissen…",
@@ -391,12 +400,8 @@ export function Composer({
           />
         ) : null}
 
-        {onSelectThinking ? (
-          <ThinkingPicker
-            value={thinking}
-            modelDefault={models.find((m) => m.ref === selectedModel)?.thinking}
-            onChange={onSelectThinking}
-          />
+        {mcpServers.length > 0 && onSelectMcp ? (
+          <McpPicker servers={mcpServers} selectedIds={mcpSelected} onChange={onSelectMcp} />
         ) : null}
 
         {knowledgeLocked ? (
@@ -441,6 +446,13 @@ export function Composer({
         ) : null}
 
         <div className="ml-auto flex items-center gap-1">
+          {onSelectThinking ? (
+            <ThinkingPicker
+              value={thinking}
+              modelDefault={models.find((m) => m.ref === selectedModel)?.thinking}
+              onChange={onSelectThinking}
+            />
+          ) : null}
           {webSearch || piiActive ? (
             <span className="flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
               {webSearch && webSearchBlocked ? (

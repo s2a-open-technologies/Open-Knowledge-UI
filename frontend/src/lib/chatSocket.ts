@@ -43,10 +43,12 @@ export interface ChatRequest {
   regenerate?: boolean;
   /** DeepResearch: Websuche, Seiten abrufen und daraus ein eigenes Knowledge anlegen */
   research?: boolean;
-  /** Denkstufe nur für diese Frage (none/low/medium/high/max); weggelassen = Einstellung des Modells */
+  /** Denkstufe nur für diese Frage (none/low/medium/high/xhigh); weggelassen = Einstellung des Modells */
   thinking?: string;
   /** Gewählter Skill (ID) für diese Nachricht */
   skill?: number;
+  /** Gewählte MCP-Server (IDs) für diese Nachricht */
+  mcp_ids?: number[];
 }
 
 /** Wie eine Antwort endete: fertig, mit Fehler oder abgebrochen (Stopp oder Verbindung weg). */

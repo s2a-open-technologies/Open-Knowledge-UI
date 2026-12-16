@@ -33,6 +33,7 @@ ROUTERS = (
     "retrieval",
     "prompts",
     "skills",
+    "mcp",
 )
 
 

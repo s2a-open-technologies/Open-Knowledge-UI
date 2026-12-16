@@ -147,8 +147,10 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    pids_limit: 128
-    mem_limit: 512m
+    pids_limit: 256
+    mem_limit: 1g
+    volumes:
+      - mcp-cache:/cache
     environment:
       - TOOL_WORKER_TOKEN=${TOOL_WORKER_TOKEN:?TOOL_WORKER_TOKEN in .env setzen (run_mac.py macht das)}
       - TOOL_WORKER_ROLE=fetch
@@ -156,6 +158,7 @@ services:
       - "127.0.0.1:8092:8090"
 
 volumes:
+  mcp-cache:
   pgdata:
   qdrant:
   entityguard-data:

@@ -13,6 +13,7 @@ import { SummariesPage } from "@/pages/SummariesPage";
 import { KnowledgeDetailPage } from "@/pages/KnowledgeDetailPage";
 import { PromptsPage } from "@/pages/PromptsPage";
 import { SkillsPage } from "@/pages/SkillsPage";
+import { McpPage } from "@/pages/McpPage";
 import { KnowledgePage } from "@/pages/KnowledgePage";
 import { VectorDbDetailPage } from "@/pages/VectorDbDetailPage";
 import { VectorDbPage } from "@/pages/VectorDbPage";
@@ -52,6 +53,7 @@ export function App() {
             <Route path="/knowledge" element={<KnowledgePage />} />
             <Route path="/prompts" element={<PromptsPage />} />
             <Route path="/skills" element={<SkillsPage />} />
+            <Route path="/mcp" element={<McpPage />} />
             <Route path="/knowledge/:id" element={<KnowledgeDetailPage />} />
             <Route path="/documents" element={<Navigate to="/knowledge" replace />} />
             <Route

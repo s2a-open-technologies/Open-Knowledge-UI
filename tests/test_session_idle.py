@@ -35,10 +35,10 @@ def _login(app, db):
     return r
 
 
-def test_login_cookie_has_a_30_minute_lifetime(db):
+def test_login_cookie_has_a_2_hour_lifetime(db):
     r = _login(_app(db), db)
     assert f"Max-Age={session_idle.IDLE_SECONDS}" in _cookie_header(r)
-    assert session_idle.IDLE_SECONDS == 1800
+    assert session_idle.IDLE_SECONDS == 7200
 
 
 def test_activity_renews_the_cookie_after_a_minute(db, monkeypatch):

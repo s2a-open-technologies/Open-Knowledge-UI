@@ -6,6 +6,12 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Neu
+
+- **MCP-Server als eigener Bereich (wie Prompts und Skills).** Die Administration schaltet MCP nur ein oder aus (Standard aus, Administration › Tools). Nutzer mit dem Recht „Eigene MCP-Server anlegen“ (Rollen `editor`, `admin`) verbinden Server per Streamable HTTP **oder als Programm (`npx`/`uvx`, stdio)**, testen sie, schalten einzelne Werkzeuge ab und geben sie mit „MCP-Server freigeben“ an Personen, Gruppen oder alle frei. Je Server wählt der Besitzer die Anmeldung: ohne Token, gemeinsames Token des Besitzers oder **jeder mit eigenem Token**; im letzten Fall sieht der Zielserver den echten Nutzer und entscheidet über dessen Rechte, ohne eigenes Token bleibt der Server gesperrt. Im Chat wählt man die Server für die nächsten Fragen (Auswahl „MCP“). Antworten laufen durch die PII-Maskierung, Aufrufe und Änderungen stehen im Protokoll, Tokens liegen verschlüsselt und werden nie ausgegeben. Programme laufen im Netz-Worker (Rolle `fetch`, Route `/v1/mcp`, ein Prozess je Aufruf, nur `npx` und `uvx`, das Token kommt als Umgebungsvariable). Dazu bekommt das Image Node und `uv`, der Dienst `tool-worker-fetch` 1 GB Speicher und ein Volume `mcp-cache` für die Pakete: Image neu bauen (`docker compose build tool-worker`). Neue Schnittstelle `/api/mcp`, WebSocket-Feld `mcp_ids`, Migration 0048.
+- **Sitzung läuft erst nach 2 Stunden Leerlauf ab** (bisher 30 Minuten). Solange jemand arbeitet, verlängert sie sich weiter.
+- **Denkstufe per Klick.** Im Chat unten rechts (neben Senden) steht „Denken: …“ in grüner Schrift; jeder Klick schaltet weiter: Modellstandard → Niedrig → Hoch → Sehr hoch → Aus. Die Stufen sind jetzt `none`, `low`, `medium`, `high`, `xhigh` (wie OpenAI-kompatible Server sie erwarten); `max` gibt es nicht mehr.
+
 ## [0.4.0] - 2026-12-08
 
 ### Neu
