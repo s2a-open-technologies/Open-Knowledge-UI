@@ -6,6 +6,8 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
 ### Neu
 
 - **MCP-Server als eigener Bereich (wie Prompts und Skills).** Die Administration schaltet MCP nur ein oder aus (Standard aus, Administration › Tools). Nutzer mit dem Recht „Eigene MCP-Server anlegen“ (Rollen `editor`, `admin`) verbinden Server per Streamable HTTP **oder als Programm (`npx`/`uvx`, stdio)**, testen sie, schalten einzelne Werkzeuge ab und geben sie mit „MCP-Server freigeben“ an Personen, Gruppen oder alle frei. Je Server wählt der Besitzer die Anmeldung: ohne Token, gemeinsames Token des Besitzers oder **jeder mit eigenem Token**; im letzten Fall sieht der Zielserver den echten Nutzer und entscheidet über dessen Rechte, ohne eigenes Token bleibt der Server gesperrt. Im Chat wählt man die Server für die nächsten Fragen (Auswahl „MCP“). Antworten laufen durch die PII-Maskierung, Aufrufe und Änderungen stehen im Protokoll, Tokens liegen verschlüsselt und werden nie ausgegeben. Programme laufen im Netz-Worker (Rolle `fetch`, Route `/v1/mcp`, ein Prozess je Aufruf, nur `npx` und `uvx`, das Token kommt als Umgebungsvariable). Dazu bekommt das Image Node und `uv`, der Dienst `tool-worker-fetch` 1 GB Speicher und ein Volume `mcp-cache` für die Pakete: Image neu bauen (`docker compose build tool-worker`). Neue Schnittstelle `/api/mcp`, WebSocket-Feld `mcp_ids`, Migration 0048.
@@ -375,7 +377,8 @@ Erste Version mit React-Oberfläche, Mehrbenutzerbetrieb und konfigurierbaren Mo
 - Messung mit `bge-m3` und `bge-reranker-v2-m3` auf einer RTX 3060 (gleiche 13 Fragen): Hybrid allein Treffer@1 12/13 (MiniLM: 10/13), mit Reranker 13/13.
 - Chat-Anhänge offener Chats sind nach einem Wechsel des Embedding-Modells nicht mehr durchsuchbar (kurzlebig, neu anhängen genügt).
 
-[Unreleased]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.2.8...v0.3.0
