@@ -187,14 +187,14 @@ class EndpointEmbedder(_Embedder):
 
     def __init__(self, spec: ModelSpec):
         self.spec = spec
-        self._conn = _connection(spec)
+        _connection(spec)  # frueh pruefen; je Aufruf frisch lesen, damit Aenderungen der Connection sofort gelten
         self.dimension  # Probe: Erreichbarkeit, Modellname und Dimension pruefen  # noqa: B018
 
     def _embed(self, texts: list[str]) -> list[list[float]]:
         from app.rag import endpoints
 
         try:
-            return endpoints.embed(self._conn, self.spec.model, texts)
+            return endpoints.embed(_connection(self.spec), self.spec.model, texts)
         except endpoints.EndpointError as e:
             raise ModelLoadError(str(e)) from None
 
@@ -267,14 +267,14 @@ class EndpointReranker(_Reranker):
 
     def __init__(self, spec: ModelSpec):
         self.spec = spec
-        self._conn = _connection(spec)
+        _connection(spec)  # frueh pruefen; je Aufruf frisch lesen, damit Aenderungen der Connection sofort gelten
         self.score("Test", ["Test"])  # Probe: Erreichbarkeit und Modellname
 
     def score(self, query, texts):
         from app.rag import endpoints
 
         try:
-            return endpoints.rerank(self._conn, self.spec.model, query, texts)
+            return endpoints.rerank(_connection(self.spec), self.spec.model, query, texts)
         except endpoints.EndpointError as e:
             raise ModelLoadError(str(e)) from None
 

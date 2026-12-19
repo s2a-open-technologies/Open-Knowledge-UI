@@ -9,8 +9,7 @@ from docling.datamodel.pipeline_options import (
     TesseractCliOcrOptions,
 )
 
-import app.ingest.loaders.preprocess_pdf as pp
-from app.ingest.loaders import ocr
+from app.ingest.loaders import docling_runtime, ocr
 from app.ingest.loaders.ocr import DEFAULT_LANGUAGES, build_ocr_options
 
 KEYS = ("OCR_ENGINE", "OCR_LANGUAGES", "OCR_TESSERACT_CMD")
@@ -36,9 +35,10 @@ def _built_pipeline_options(monkeypatch):
             self.format_options = format_options
             captured[InputFormat.PDF] = format_options[InputFormat.PDF]
 
-    monkeypatch.setattr(pp, "DocumentConverter", FakeConverter)
-    pdf = object.__new__(pp.PreprocessPDF)
-    pdf._build_converter()
+    import docling.document_converter as dc
+
+    monkeypatch.setattr(dc, "DocumentConverter", FakeConverter)
+    docling_runtime.build_pdf_converter()
     return captured[InputFormat.PDF].pipeline_options
 
 

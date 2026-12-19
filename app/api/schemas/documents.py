@@ -26,6 +26,7 @@ from pydantic import BaseModel
 class IngestionStatus(BaseModel):
     is_ingesting: bool
     knowledge_id: str | None = None
+    knowledge_ids: list[str] = []
 
 
 class KnowledgeBody(BaseModel):

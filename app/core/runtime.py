@@ -22,8 +22,56 @@
 Dienste lesen es, ohne einen Request zu brauchen. Tests setzen die Felder direkt.
 """
 
+import threading
 from dataclasses import dataclass, field
 from typing import Any
+
+
+MAX_PARALLEL_INGESTIONS = 3
+
+
+def _new_docling_pool():
+    from app.ingest.loaders.docling_runtime import DoclingPool
+
+    return DoclingPool()
+
+
+class IngestionRegistry:
+    """Laufende Verarbeitungen je Knowledge (ein Lauf je Knowledge, höchstens
+    ``MAX_PARALLEL_INGESTIONS`` gleichzeitig). Ein Prozess, daher reicht ein Lock."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._active: set[str] = set()
+
+    def start(self, knowledge_id: str) -> str | None:
+        """``None`` bei Erfolg, sonst der Grund der Ablehnung (deutscher Text)."""
+        with self._lock:
+            if knowledge_id in self._active:
+                return "Für dieses Knowledge läuft bereits eine Verarbeitung"
+            if len(self._active) >= MAX_PARALLEL_INGESTIONS:
+                return (
+                    f"Es laufen bereits {MAX_PARALLEL_INGESTIONS} Verarbeitungen, "
+                    "bitte später erneut versuchen"
+                )
+            self._active.add(knowledge_id)
+            return None
+
+    def finish(self, knowledge_id: str) -> None:
+        with self._lock:
+            self._active.discard(knowledge_id)
+
+    def is_active(self, knowledge_id: str) -> bool:
+        with self._lock:
+            return knowledge_id in self._active
+
+    def any_active(self, knowledge_ids: list[str]) -> bool:
+        with self._lock:
+            return any(k in self._active for k in knowledge_ids)
+
+    def active(self) -> list[str]:
+        with self._lock:
+            return sorted(self._active)
 
 
 @dataclass
@@ -35,9 +83,9 @@ class RuntimeState:
     llm: Any = None
     agent_tools: list = field(default_factory=list)
     # Geteilter Ingestion-Status fuer den Navbar-Indikator (/api/ingestion-status)
-    ingestion_status: dict = field(
-        default_factory=lambda: {"is_ingesting": False, "knowledge_id": None}
-    )
+    ingestions: "IngestionRegistry" = field(default_factory=lambda: IngestionRegistry())
+    # Gemeinsame Docling-Converter (Modelle nur einmal geladen), siehe app/ingest/loaders/docling_runtime.py
+    docling: Any = field(default_factory=lambda: _new_docling_pool())
 
 
 state = RuntimeState()

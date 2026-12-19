@@ -233,6 +233,16 @@ class DatabaseService:
                 "german",
                 "Sprache der Stichwortsuche (BM25: Stemmer und Stoppwoerter); gilt fuer neue und neu indexierte Knowledge",
             ),
+            "DOCLING_CONCURRENCY": (
+                "ingest",
+                "1",
+                "Wie viele Dokumente gleichzeitig mit Docling gelesen werden (Modelle werden nur einmal geladen; mehr braucht mehr Speicher)",
+            ),
+            "DOCLING_IDLE_UNLOAD_MINUTES": (
+                "ingest",
+                "10",
+                "Docling-Modelle nach so vielen Minuten Leerlauf freigeben (0 = nie)",
+            ),
             "INGEST_INDEX_ENABLED": (
                 "ingest",
                 "true",

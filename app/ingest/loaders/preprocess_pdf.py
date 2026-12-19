@@ -19,7 +19,7 @@
 """
 PDF-spezifisches Preprocessing via Docling.
 
-Nutzt DocumentConverter mit waehlbarer OCR (OCR_ENGINE, siehe
+Nutzt den gemeinsamen DocumentConverter (``docling_runtime``) mit waehlbarer OCR (OCR_ENGINE, siehe
 ``app/ingest/loaders/ocr.py``) und TableFormer (do_table_structure=True) fuer
 saubere Tabellenextraktion. Bilder werden ueber generate_picture_images=True
 als PIL-Bilder zur Verfuegung gestellt und in Lesereihenfolge via VisionLLM
@@ -27,37 +27,16 @@ beschrieben; Ergebnis ist Markdown.
 """
 
 # Third party
-from docling.datamodel.base_models import InputFormat
-from docling.datamodel.pipeline_options import PdfPipelineOptions
-from docling.document_converter import DocumentConverter, PdfFormatOption
 
 # Custom imports
-from app.ingest.loaders.ocr import build_ocr_options
+from app.core import runtime
 from app.ingest.loaders.preprocess_base import PreprocessBase
 
 
 class PreprocessPDF(PreprocessBase):
     """PDF-Preprocessing mit Docling (Layout, Tabellen, OCR, Bilder)."""
 
-    def _build_converter(self) -> DocumentConverter:
-        do_ocr, ocr_options = build_ocr_options()
-        pipeline_kwargs = {
-            "do_ocr": do_ocr,
-            "do_table_structure": True,
-            "generate_picture_images": True,
-            "images_scale": 2,
-        }
-        if ocr_options is not None:
-            pipeline_kwargs["ocr_options"] = ocr_options
-        pipeline_options = PdfPipelineOptions(**pipeline_kwargs)
-        return DocumentConverter(
-            format_options={
-                InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options),
-            }
-        )
-
     def process_document(self, file_path: str, table_sink=None) -> str:
         """Verarbeitet die PDF und gibt Markdown (inkl. Bildbeschreibungen) zurueck."""
-        converter = self._build_converter()
-        result = converter.convert(file_path)
-        return self.build_markdown_from_docling(result.document, file_path, table_sink)
+        document = runtime.state.docling.convert("pdf", file_path)
+        return self.build_markdown_from_docling(document, file_path, table_sink)

@@ -190,8 +190,15 @@ def _tei_vectors(body) -> list[list[float]]:
 
 
 def _openai_vectors(body) -> list[list[float]]:
-    rows = sorted(body["data"], key=lambda r: r["index"])
-    return [list(map(float, r["embedding"])) for r in rows]
+    # llama.cpp ohne /v1: Liste statt {"data": [...]}, Vektor je Zeile evtl. als [[...]]
+    rows = body["data"] if isinstance(body, dict) else body
+    out = []
+    for r in sorted(rows, key=lambda r: r["index"]):
+        vec = r["embedding"]
+        if vec and isinstance(vec[0], list):
+            vec = vec[0]
+        out.append(list(map(float, vec)))
+    return out
 
 
 def embed(conn: dict, model: str, texts: list[str]) -> list[list[float]]:

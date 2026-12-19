@@ -43,6 +43,20 @@ und die ersten Schritte nach dem Start.
 
 Die Datenbank wird beim Start automatisch migriert.
 
+Optionale Einstellungen in der `.env` (Vorlage in `env.example`):
+
+| Variable | Bedeutung | Standard |
+|---|---|---|
+| `OCR_ENGINE` | OCR für PDFs: `tesseract`, `rapidocr`, `ocrmac` (macOS) oder `off` | `tesseract` |
+| `OCR_LANGUAGES` | Sprachcodes, kommagetrennt (je nach Engine z. B. `deu,eng` oder `de`) | `deu,eng` |
+| `OCR_TESSERACT_CMD` | Pfad zur Tesseract-Datei, wenn nicht im `PATH` | – |
+| `DOCLING_CONCURRENCY` | Wie viele Dokumente gleichzeitig mit Docling gelesen werden | `1` |
+| `DOCLING_IDLE_UNLOAD_MINUTES` | Docling-Modelle nach so vielen Minuten Leerlauf freigeben (0 = nie) | `10` |
+
+`OCR_*` lesen die Dienste immer aus der Umgebung. `DOCLING_*` sind Startwerte:
+Sie gelten nur, solange die Einstellung noch nicht in der Datenbank steht;
+danach gewinnt **Administration › Einlesen und Modelle**.
+
 ## Erster Start
 
 Beim ersten Start gibt es den Benutzer **admin** mit dem Passwort **admin**

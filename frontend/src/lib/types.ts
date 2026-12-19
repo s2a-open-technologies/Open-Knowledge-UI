@@ -398,6 +398,9 @@ export interface IngestSettings {
   index_enabled: boolean;
   // Sprache der Stichwortsuche (BM25)
   bm25_language: string;
+  // Docling: gleichzeitige Konvertierungen, Freigabe nach Leerlauf (Minuten)
+  docling_concurrency: number;
+  docling_idle_minutes: number;
 }
 
 export interface EmbeddingOverview {

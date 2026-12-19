@@ -193,9 +193,17 @@ Mit **Neues Knowledge** legen Sie einen eigenen Bereich an.
 
 1. Öffnen Sie das Knowledge.
 2. Ziehen Sie Dateien in den Bereich **Dateien hierher ziehen oder klicken zum Auswählen**.
-3. Warten Sie, bis das Einlesen abgeschlossen ist.
+3. Klicken Sie **Jetzt verarbeiten** und warten Sie, bis das Einlesen
+   abgeschlossen ist.
 
 ![Knowledge mit Dokumenten und Inhaltsverzeichnis](bilder/benutzer/10-knowledge-detail.png)
+
+Mehrere Knowledge-Bereiche lassen sich gleichzeitig verarbeiten (zum Beispiel
+in mehreren Browser-Tabs), auch wenn andere Benutzer gerade etwas verarbeiten.
+Im selben Knowledge läuft immer nur eine Verarbeitung. Der Hinweis
+„Dokumentenverarbeitung läuft“ unten links erscheint für alle, sobald irgendwo
+verarbeitet wird; der Knopf **Jetzt verarbeiten** ist nur im Knowledge grau,
+das gerade läuft.
 
 Unterstützt werden PDF, DOCX, DOC, ODT und MD zum Durchsuchen sowie XLSX,
 XLS und CSV für Auswertungen. Die Anwendung erzeugt zusätzlich ein
@@ -237,4 +245,6 @@ Hier erscheinen alle Dateien, die Sie im Chat angehängt haben.
 | „Die Antwort ist fehlgeschlagen: Der PII-Filter ist nicht erreichbar“ | Administration informieren. Die Nachricht wurde nicht gesendet. |
 | Keine Treffer in meinem Dokument | Prüfen, ob das richtige Knowledge gewählt ist und das Einlesen abgeschlossen ist. |
 | Vorschau zeigt „Dokument nicht gefunden“ | Das Dokument wurde gelöscht oder vor einem Update eingelesen. Laden Sie es erneut hoch. |
+| „Ingestion läuft bereits“ | In diesem Knowledge wird gerade verarbeitet. Warten Sie, bis der Lauf fertig ist. |
+| „Es laufen bereits 3 Verarbeitungen“ | Es sind drei Knowledge-Bereiche gleichzeitig in Arbeit. Versuchen Sie es später erneut. |
 | DeepResearch ausgegraut | Siehe Abschnitt „Websuche und DeepResearch“. |

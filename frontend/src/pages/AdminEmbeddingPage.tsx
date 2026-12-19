@@ -442,7 +442,10 @@ export function AdminEmbeddingPage() {
     return <div className="p-6 text-sm text-muted-foreground">Lädt …</div>;
   }
 
-  const setNum = (key: "chunk_size" | "chunk_overlap", v: string) =>
+  const setNum = (
+    key: "chunk_size" | "chunk_overlap" | "docling_concurrency" | "docling_idle_minutes",
+    v: string,
+  ) =>
     setIngest({ ...ingest, [key]: Number(v) });
 
   return (
@@ -568,6 +571,32 @@ export function AdminEmbeddingPage() {
               />
             </div>
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label className="text-xs">Gleichzeitig gelesene Dokumente (Docling)</Label>
+              <Input
+                type="number"
+                min={1}
+                max={8}
+                value={ingest.docling_concurrency}
+                onChange={(e) => setNum("docling_concurrency", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Modelle freigeben nach (Minuten Leerlauf, 0 = nie)</Label>
+              <Input
+                type="number"
+                min={0}
+                value={ingest.docling_idle_minutes}
+                onChange={(e) => setNum("docling_idle_minutes", e.target.value)}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Die Docling-Modelle (Layout, Tabellen, OCR) werden einmal geladen und von allen Verarbeitungen geteilt.
+            Standard 1: ein Dokument zur Zeit wird gelesen, alles andere (Bildbeschreibung, Einbettung) läuft parallel.
+            Mehr Dokumente gleichzeitig brauchen deutlich mehr Arbeitsspeicher.
+          </p>
           <div className="space-y-1">
             <Label className="text-xs">Sprache der Stichwortsuche (BM25)</Label>
             <Select

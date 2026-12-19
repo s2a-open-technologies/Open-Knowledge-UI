@@ -41,8 +41,23 @@ danach unter **Modelle**.
 
 ![Verbindungen](bilder/administration/03-verbindungen.png)
 
-Verbindungen vom Typ `tei` oder `infinity` binden Embedding- und
-Reranking-Dienste an.
+Der **Typ** der Verbindung bestimmt, welche Pfade die Anwendung aufruft:
+
+| Typ | Für | Aufgerufene Pfade |
+|---|---|---|
+| `openai` | Sprachmodelle sowie Embedding und Reranking über die OpenAI-Schnittstelle (vLLM, Ollama, **llama.cpp**) | `/embeddings`, `/rerank` |
+| `infinity` | Infinity-Server für Embedding und Reranking | `/embeddings`, `/rerank`, `/models` |
+| `tei` | HuggingFace Text Embeddings Inference | `/embed`, `/rerank`, `/info` |
+
+Tragen Sie die Adresse mit `/v1` am Ende ein, zum Beispiel
+`http://host.docker.internal:12000/v1`. Läuft das Embedding-Modell in
+llama.cpp, wählen Sie `openai`; `tei` passt nicht, weil llama.cpp `/embed`
+und `/info` nicht kennt (Fehler „Pfad /embed nicht gefunden“). Ein
+Reranker-Server kann keine Embeddings liefern: Embedding und Reranking
+brauchen je eine eigene Verbindung auf dem jeweiligen Port.
+
+Änderungen an einer Verbindung (Typ, Adresse, API-Key) gelten sofort,
+ein Neustart ist nicht nötig.
 
 ## Modelle
 
@@ -75,6 +90,29 @@ Standardmodell.
 > betroffenen Knowledge-Bereiche. Die Oberfläche weist darauf hin und bietet
 > **Alle neu indexieren** an. Bis dahin funktioniert die Suche mit dem
 > bisherigen Index weiter.
+
+**Docling.** Das Lesen von PDF, Word und ODT übernimmt Docling. Seine Modelle
+(Layout, Tabellen, OCR) werden einmal geladen und von allen Verarbeitungen
+geteilt. Zwei Einstellungen steuern es:
+
+- **Gleichzeitig gelesene Dokumente** (Standard 1): Wie viele Dokumente
+  zugleich gelesen werden. Bildbeschreibung, Einbettung und Speichern laufen
+  unabhängig davon parallel. Höhere Werte brauchen deutlich mehr
+  Arbeitsspeicher; prüfen Sie ihn vorher mit `docker stats`.
+- **Modelle freigeben nach … Minuten Leerlauf** (Standard 10, 0 = nie): Danach
+  lädt die Anwendung die Modelle beim nächsten Dokument neu.
+
+## Verarbeitung mehrerer Knowledge-Bereiche
+
+Mit **Jetzt verarbeiten** liest die Anwendung hochgeladene Dateien ein. Je
+Knowledge läuft eine Verarbeitung, bis zu drei Knowledge-Bereiche gleichzeitig,
+auch von verschiedenen Benutzern. Ein zweiter Start im selben Knowledge und
+ein vierter gleichzeitiger Lauf werden abgelehnt („Ingestion läuft bereits“,
+„Es laufen bereits 3 Verarbeitungen“). **Neu indexieren** und Löschen sperren
+nur das betroffene Knowledge. Hochladen ist immer möglich. Der Hinweis
+„Dokumentenverarbeitung läuft“ unten links sehen alle angemeldeten Benutzer,
+sobald irgendwo verarbeitet wird; der Knopf **Jetzt verarbeiten** ist nur im
+Knowledge grau, das gerade läuft.
 
 Modelle laden erst bei Gebrauch. Bei Embedding- und Reranking-Diensten
 (TEI, Infinity) lädt die Anwendung lokal nur das BM25-Modell für die

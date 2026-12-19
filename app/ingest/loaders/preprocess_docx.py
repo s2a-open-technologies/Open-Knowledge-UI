@@ -33,33 +33,17 @@ TableFormer noetig).
 # Standard library
 import os
 
-from docling.datamodel.base_models import InputFormat
-
-# Third party
-from docling.document_converter import (
-    DocumentConverter,
-    OdtFormatOption,
-    WordFormatOption,
-)
 
 # Custom imports
+from app.core import runtime
 from app.ingest.loaders.preprocess_base import PreprocessBase
 
 
 class PreprocessDOCX(PreprocessBase):
     """DOCX/DOC/ODT-Preprocessing mit Docling."""
 
-    def _format_option_for(self, file_path: str):
-        """Waehlt Backend anhand der Endung (.odt -> ODT-Backend, sonst Word)."""
-        ext = os.path.splitext(file_path)[1].lower()
-        if ext == ".odt":
-            return InputFormat.ODT, OdtFormatOption()
-        # .docx und .doc nutzen beide den Word-Backend (.doc best-effort).
-        return InputFormat.DOCX, WordFormatOption()
-
     def process_document(self, file_path: str, table_sink=None) -> str:
         """Verarbeitet DOCX/DOC/ODT und gibt Markdown (inkl. Bildbeschreibungen) zurueck."""
-        input_format, format_option = self._format_option_for(file_path)
-        converter = DocumentConverter(format_options={input_format: format_option})
-        result = converter.convert(file_path)
-        return self.build_markdown_from_docling(result.document, file_path, table_sink)
+        kind = "odt" if os.path.splitext(file_path)[1].lower() == ".odt" else "docx"
+        document = runtime.state.docling.convert(kind, file_path)
+        return self.build_markdown_from_docling(document, file_path, table_sink)

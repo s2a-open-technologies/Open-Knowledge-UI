@@ -9,25 +9,32 @@ import { api } from "@/lib/api";
 
 interface IngestionContextValue {
   isIngesting: boolean;
+  /** Knowledge-IDs, die gerade verarbeitet werden */
+  activeIds: string[];
 }
 
 const IngestionContext = createContext<IngestionContextValue>({
   isIngesting: false,
+  activeIds: [],
 });
 
 export function IngestionProvider({ children }: { children: ReactNode }) {
-  const [isIngesting, setIsIngesting] = useState(false);
+  const [activeIds, setActiveIds] = useState<string[]>([]);
 
   useEffect(() => {
     let active = true;
     const check = async () => {
       try {
-        const data = await api.get<{ is_ingesting: boolean }>(
+        const data = await api.get<{ knowledge_ids?: string[] }>(
           "/api/ingestion-status",
         );
-        if (active) setIsIngesting(Boolean(data.is_ingesting));
+        const ids = data.knowledge_ids ?? [];
+        if (active)
+          setActiveIds((old) =>
+            old.join() === ids.join() ? old : ids,
+          );
       } catch {
-        if (active) setIsIngesting(false);
+        if (active) setActiveIds((old) => (old.length ? [] : old));
       }
     };
     check();
@@ -39,7 +46,7 @@ export function IngestionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <IngestionContext.Provider value={{ isIngesting }}>
+    <IngestionContext.Provider value={{ isIngesting: activeIds.length > 0, activeIds }}>
       {children}
     </IngestionContext.Provider>
   );

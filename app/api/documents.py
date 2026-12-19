@@ -72,7 +72,12 @@ _NO_CLIENT = "Qdrant Client nicht initialisiert"
 @router.get("/ingestion-status", response_model=IngestionStatus)
 def ingestion_status(_user: CurrentUser):
     """Geteilter Ingestion-Status fuer den Navbar-Indikator per Polling."""
-    return runtime.state.ingestion_status
+    active = runtime.state.ingestions.active()
+    return {
+        "is_ingesting": bool(active),
+        "knowledge_id": active[0] if active else None,
+        "knowledge_ids": active,
+    }
 
 
 def _index_data_references_best_effort(knowledge: dict) -> None:
@@ -453,12 +458,9 @@ def trigger_ingestion(knowledge: ScopedKnowledge, _body: KnowledgeBody | None = 
     except RuntimeError as e:
         raise internal_error("Das RAG-System ist noch nicht bereit", e, 503)
 
-    status = runtime.state.ingestion_status
-    if status["is_ingesting"]:
-        raise fail("Ingestion läuft bereits", 409)
-
-    status["is_ingesting"] = True
-    status["knowledge_id"] = knowledge["id"]
+    refused = runtime.state.ingestions.start(knowledge["id"])
+    if refused:
+        raise fail(refused, 409)
     try:
         ingest = DocumentIngestion(
             sparse_embeddings=runtime.state.sparse_embeddings,
@@ -477,8 +479,7 @@ def trigger_ingestion(knowledge: ScopedKnowledge, _body: KnowledgeBody | None = 
     except Exception as e:
         raise internal_error("Das Einlesen ist fehlgeschlagen", e)
     finally:
-        status["is_ingesting"] = False
-        status["knowledge_id"] = None
+        runtime.state.ingestions.finish(knowledge["id"])
 
 
 def _client(success_flag: bool = True):

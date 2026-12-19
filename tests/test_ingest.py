@@ -895,10 +895,7 @@ def test_chunks_carry_document_metadata_and_the_uploader(db, qd, no_enrichment):
     kb = knowledge.get_knowledge(None)
     access.add_grant("knowledge", kb["id"], "user", ed["id"], "write")
     web_app = make_app()
-    runtime.state.ingestion_status = {
-        "is_ingesting": False,
-        "knowledge_id": None,
-    }
+    runtime.state.ingestions = runtime.IngestionRegistry()
     import io
 
     r = client_for(web_app, ed).post(
@@ -972,3 +969,41 @@ def test_first_ingestion_stores_the_dimension_of_a_fresh_knowledge(db, qd, no_en
         pass
 
     assert knowledge.get_knowledge(None)["embedding_dimension"] == FakeDense().dimension
+
+
+def test_three_knowledges_ingest_in_parallel_without_mixing(db, qd, no_enrichment):
+    import threading
+
+    kbs = [knowledge.create_knowledge(f"Parallel{i}") for i in range(3)]
+    for i, kb in enumerate(kbs):
+        ensure_collection(qd, kb["collection_name"], 7)
+        paths = knowledge.knowledge_paths(kb)
+        for n in range(3):
+            put_file(
+                f"p{i}_{n}.md",
+                text=f"# Titel {i}-{n}\n\nInhalt von Knowledge {i}, Datei {n}.\n" * 4,
+                folder=str(paths.files_dir),
+            )
+    errors: list = []
+    barrier = threading.Barrier(3)
+
+    def run(kb):
+        try:
+            with make_ingestion(qd, knowledge=kb) as ing:
+                barrier.wait(timeout=30)  # alle drei starten wirklich gleichzeitig
+                ing.ingest_documents()
+                errors.extend(ing.errors)
+        except Exception as e:  # pragma: no cover - Fehlerfall
+            errors.append(repr(e))
+
+    threads = [threading.Thread(target=run, args=(kb,)) for kb in kbs]
+    [t.start() for t in threads]
+    [t.join(timeout=120) for t in threads]
+    assert not errors
+    for i, kb in enumerate(kbs):
+        files = {
+            p.payload["filename"] for p in scroll_all(qd, kb["collection_name"])
+        }
+        assert files == {f"p{i}_{n}.md" for n in range(3)}  # nur die eigenen Dateien
+        docs = db.get_all_documents(knowledge_id=kb["row_id"])
+        assert len(docs) == 3

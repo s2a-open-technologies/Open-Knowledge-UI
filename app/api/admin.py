@@ -75,6 +75,8 @@ INGEST_FIELDS = {
     "keep_original": ("INGEST_KEEP_ORIGINAL", bool, None),
     "index_enabled": ("INGEST_INDEX_ENABLED", bool, None),
     "bm25_language": ("BM25_LANGUAGE", str, None),
+    "docling_concurrency": ("DOCLING_CONCURRENCY", int, (1, 8)),
+    "docling_idle_minutes": ("DOCLING_IDLE_UNLOAD_MINUTES", int, (0, 1440)),
 }
 
 
@@ -99,6 +101,8 @@ def _ingest_values() -> dict:
             "keep_original": s.get_bool("INGEST_KEEP_ORIGINAL", False),
             "index_enabled": s.get_bool("INGEST_INDEX_ENABLED", True),
             "bm25_language": sparse_lang.default_language(),
+            "docling_concurrency": s.get_int("DOCLING_CONCURRENCY"),
+            "docling_idle_minutes": s.get_int("DOCLING_IDLE_UNLOAD_MINUTES"),
         }
 
 

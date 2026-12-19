@@ -12,6 +12,13 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 - **Sitzung läuft erst nach 2 Stunden Leerlauf ab** (bisher 30 Minuten). Solange jemand arbeitet, verlängert sie sich weiter.
 - **Denkstufe per Klick.** Im Chat unten rechts (neben Senden) steht „Denken: …“ in grüner Schrift; jeder Klick schaltet weiter: Modellstandard → Niedrig → Hoch → Sehr hoch → Aus. Die Stufen sind jetzt `none`, `low`, `medium`, `high`, `xhigh` (wie OpenAI-kompatible Server sie erwarten); `max` gibt es nicht mehr.
 
+### Behoben
+
+- **Docling wird nur noch einmal geladen.** Bisher entstand für jede Datei ein neuer Converter mit eigenen Layout-, Tabellen- und OCR-Modellen; bei parallelen Verarbeitungen lagen mehrere Modellsätze im Speicher, und jede Datei lud sie neu. Jetzt gibt es je Dateiart einen gemeinsamen Converter. Gleichzeitig gelesen wird standardmäßig ein Dokument (Administration › Einlesen: „Gleichzeitig gelesene Dokumente“), Bildbeschreibung, Einbettung und Speichern laufen weiter parallel. Nach 10 Minuten Leerlauf (einstellbar, 0 = nie) gibt die App die Modelle wieder frei.
+- **Mehrere Knowledges gleichzeitig verarbeiten.** Bisher blockierte eine laufende Verarbeitung („Jetzt verarbeiten“) alle anderen, auch von anderen Nutzern. Jetzt läuft je Knowledge eine Verarbeitung, bis zu drei Knowledges parallel; der Button ist nur für das Knowledge grau, das gerade läuft. Neu indexieren und Löschen sperren ebenfalls nur das betroffene Knowledge. `/api/ingestion-status` liefert zusätzlich `knowledge_ids`. Der Spinner unten links zeigt weiter an, dass irgendwo verarbeitet wird.
+- **Embedding und Reranker übernehmen geänderte Verbindungen sofort.** Bisher merkte sich der geladene Embedder die Daten der Verbindung (Typ, Adresse, Key) bis zum Neustart der App. Wer eine Verbindung von `tei` auf `openai` umstellte, bekam beim Einlesen weiter „Pfad /embed nicht gefunden“. Jetzt wird die Verbindung bei jedem Aufruf frisch gelesen.
+- **llama.cpp als Embedding-Server ohne `/v1`.** Antwortet ein Server auf `/embeddings` im eigenen Format (Liste statt `data`, Vektor verschachtelt), liest die App die Vektoren jetzt trotzdem, statt „unerwartete Antwort“ zu melden.
+
 ## [0.4.0] - 2026-12-08
 
 ### Neu

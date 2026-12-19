@@ -25,6 +25,10 @@ services:
       # - OCR_ENGINE=tesseract
       # - OCR_LANGUAGES=deu,eng
       # - OCR_TESSERACT_CMD=/usr/local/bin/tesseract
+      # Docling: Startwerte fuer die Einstellungen (Administration › Einlesen). Sie gelten nur,
+      # solange die Einstellung noch nicht in der Datenbank steht (erster Start); danach gewinnt die Datenbank.
+      - DOCLING_CONCURRENCY=${DOCLING_CONCURRENCY:-1}
+      - DOCLING_IDLE_UNLOAD_MINUTES=${DOCLING_IDLE_UNLOAD_MINUTES:-10}
     volumes:
       # Alle App-Daten (uploads, archiv, images, summaries, data) liegen im
       # einzelnen app-data-Volume als Subdirs von /app/data. Fruehere Bind-

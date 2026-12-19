@@ -534,8 +534,7 @@ def knowledge_update(knowledge_id: str, user: CurrentUser, body: KnowledgeUpdate
 @router.delete("/knowledge/{knowledge_id}", response_model=Success)
 def knowledge_delete(knowledge_id: str, user: CurrentUser):
     require_knowledge(knowledge_id, user, "write")
-    status = runtime.state.ingestion_status
-    if status["is_ingesting"] and status.get("knowledge_id") == knowledge_id:
+    if runtime.state.ingestions.is_active(knowledge_id):
         raise fail("Ingestion läuft gerade", 409)
     abort_if_reindexing(knowledge_id)
 
@@ -588,7 +587,7 @@ def _start_reindex(ids: list[str]) -> dict:
     sparse = runtime.state.sparse_embeddings
     if not client or not sparse:
         raise fail("RAG-System wird noch initialisiert", 503)
-    if runtime.state.ingestion_status["is_ingesting"]:
+    if runtime.state.ingestions.any_active(ids):
         raise fail("Ingestion läuft gerade", 409)
     try:
         reindex.start(ids, client, sparse)

@@ -57,7 +57,7 @@ export function KnowledgeDetailPage() {
   const { id = "" } = useParams();
   const kb = `knowledge_id=${encodeURIComponent(id)}`;
   const navigate = useNavigate();
-  const { isIngesting } = useIngestion();
+  const { activeIds } = useIngestion();
   const { can } = useAuth();
 
   const [knowledge, setKnowledge] = useState<Knowledge | null>(null);
@@ -241,7 +241,7 @@ export function KnowledgeDetailPage() {
     return <p className="p-6 text-muted-foreground">Lade…</p>;
   }
 
-  const busy = ingesting || isIngesting;
+  const busy = ingesting || activeIds.includes(knowledge.id);
   const external = knowledge.kind === "external";
   const sql = knowledge.kind === "sql";
   // Fremde Quellen (Vektorspeicher, SQL) sind schreibgeschützt und haben keine eigenen Dokumente
