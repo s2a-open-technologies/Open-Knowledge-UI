@@ -86,7 +86,7 @@ def test_tool_uses_the_active_provider(db, calls):
     set_settings(db, PII_FILTER_URL="", SEARCH_ALLOW_UNMASKED="true", SEARCH_PROVIDER="tavily", SEARCH_TAVILY_API_KEY="tk")
     calls.answer = (200, {"results": [{"title": "Treffer", "url": "https://a.de", "content": "C"}]})
     out = web_access.build_web_search_tool().invoke({"query": "frage"})
-    assert "Treffer" in out and "https://a.de" in out
+    assert "Treffer" in out and "   URL: https://a.de" in out.splitlines()
     calls.answer = (429, {})
     assert web_access.build_web_search_tool().invoke({"query": "frage"}).startswith("FEHLER:")
 

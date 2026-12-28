@@ -87,18 +87,15 @@ def run(
     timeout_s: float,
     max_chars: int,
 ) -> dict:
-    """Ergebnis: ``{"ok": True, "tools": [...]}`` oder ``{"ok": True, "text", "is_error"}``, sonst ``{"ok": False, "error"}``."""
-    try:
-        check(command, args, env)
-    except McpStdioError as e:
-        return {"ok": False, "error": str(e)}
+    """Ergebnis: ``{"ok": True, "tools": [...]}`` oder ``{"ok": True, "text", "is_error"}``; sonst ``McpStdioError``."""
+    check(command, args, env)
     try:
         return asyncio.run(_run(command, args, env, tool, arguments, timeout_s, max_chars))
     except (TimeoutError, asyncio.TimeoutError):
-        return {"ok": False, "error": "Zeitüberschreitung (beim ersten Start lädt npx/uvx das Paket nach)."}
+        raise McpStdioError("Zeitüberschreitung (beim ersten Start lädt npx/uvx das Paket nach).") from None
     except FileNotFoundError:
-        return {"ok": False, "error": "Der Befehl ist im Worker nicht installiert."}
+        raise McpStdioError("Der Befehl ist im Worker nicht installiert.") from None
     except BaseException as e:  # noqa: BLE001 - nie rohe Texte nach aussen (koennen Pfade oder Tokens enthalten)
         if isinstance(e, (KeyboardInterrupt, SystemExit)):
             raise
-        return {"ok": False, "error": "Der Prozess ließ sich nicht starten oder antwortet nicht wie ein MCP-Server."}
+        raise McpStdioError("Der Prozess ließ sich nicht starten oder antwortet nicht wie ein MCP-Server.") from None

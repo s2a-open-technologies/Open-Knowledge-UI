@@ -259,4 +259,4 @@ jobs:
         run: cosign sign --yes "${IMAGE_NAME}:${TAG}"
 
       - name: cosign verify (Rundum-Pruefung)
-        run: cosign verify "${IMAGE_NAME}:${TAG}" --certificate-identity-regexp "^https://github.com/${{ github.repository }}"
+        run: cosign verify "${IMAGE_NAME}:${TAG}" --certificate-identity-regexp "^https://github.com/${{ github.repository }}" --certificate-oidc-issuer "https://token.actions.githubusercontent.com"

@@ -23,6 +23,7 @@ log = logging.getLogger("tool_worker")
 # Fehlertexte aus fester Liste ausgeben (nie rohe Ausnahmetexte an den Aufrufer); Unbekanntes bekommt einen Standardtext
 _FETCH_TEXTS = {t: t for t in ['Adressen mit Zugangsdaten sind nicht erlaubt.', 'Aus der Seite ließ sich kein Text gewinnen.', 'Der Host ist nicht erreichbar.', 'Die Datei ist kein gültiges PDF.', 'Die Seite darf laut robots.txt nicht automatisch abgerufen werden.', 'Die Seite ist nicht erreichbar.', 'Die Seite ist zu groß.', 'Diese Adresse ist nicht öffentlich erreichbar und wird nicht abgerufen.', 'Nur die Ports 80 und 443 sind erlaubt.', 'Nur http- und https-Adressen sind erlaubt.', 'Ungültige Adresse.', 'Ungültige Weiterleitung.', 'Zeitüberschreitung beim Abruf.', 'Zu viele Weiterleitungen.']}
 _OFFICE_TEXTS = {t: t for t in ['Dateityp nicht unterstützt', 'Die Datei ließ sich nicht umwandeln', 'LibreOffice ist im Worker nicht installiert', 'Zeitlimit bei der Umwandlung überschritten']}
+_MCP_TEXTS = {t: t for t in ['Nur npx und uvx sind als Befehl erlaubt.', 'Die Argumente sind ungültig oder zu lang.', 'Zu viele Umgebungsvariablen.', 'Ungültige Umgebungsvariable.', 'Zeitüberschreitung (beim ersten Start lädt npx/uvx das Paket nach).', 'Der Befehl ist im Worker nicht installiert.', 'Der Prozess ließ sich nicht starten oder antwortet nicht wie ein MCP-Server.']}
 
 
 def _public_text(table: dict, exc: Exception, default: str) -> str:
@@ -347,6 +348,8 @@ def create_app(
                 timeout_s=cap("timeout_s", 30, max_mcp_timeout_s),
                 max_chars=int(cap("max_chars", 100_000, 500_000)),
             )
+        except mcp_stdio.McpStdioError as e:
+            return {"ok": False, "error": _public_text(_MCP_TEXTS, e, "Der MCP-Lauf ist fehlgeschlagen.")}
         except Exception:
             log.exception("MCP-Lauf fehlgeschlagen")
             return _error("Interner Fehler", 500)
