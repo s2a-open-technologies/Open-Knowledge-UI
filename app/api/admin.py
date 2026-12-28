@@ -23,6 +23,7 @@ from logging import getLogger
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from app.agent.tools.search_providers import PROVIDERS
 from app.api.common import as_int, public_base_url
 from app.api.errors import fail, internal_error
 from app.api.schemas.admin import (
@@ -362,6 +363,9 @@ def _tools_overview() -> dict:
                 "has_key": bool(s.get("STT_API_KEY")),
             },
             "search": {
+                "provider": s.get("SEARCH_PROVIDER", "searxng") or "searxng",
+                "has_brave_key": bool(s.get("SEARCH_BRAVE_API_KEY")),
+                "has_tavily_key": bool(s.get("SEARCH_TAVILY_API_KEY")),
                 "url": s.get("SEARCH_SEARXNG_URL", "") or "",
                 "categories": s.get("SEARCH_SEARXNG_CATEGORIES", "general")
                 or "general",
@@ -436,6 +440,16 @@ def _search_values(search: dict) -> dict[str, str]:
         "SEARCH_SEARXNG_URL": _clean_url(search.get("url"), "Websuche"),
         "SEARCH_SEARXNG_CATEGORIES": (search.get("categories") or "general").strip(),
     }
+    if "provider" in search:
+        if search["provider"] not in PROVIDERS:
+            raise ValueError("Websuche: Anbieter muss searxng, brave oder tavily sein")
+        values["SEARCH_PROVIDER"] = search["provider"]
+    for name in ("brave", "tavily"):
+        key = str(search.get(f"{name}_api_key") or "").strip()
+        if search.get(f"clear_{name}_key"):
+            values[f"SEARCH_{name.upper()}_API_KEY"] = ""
+        elif key:
+            values[f"SEARCH_{name.upper()}_API_KEY"] = key
     if "allow_unmasked" in search:
         values["SEARCH_ALLOW_UNMASKED"] = (
             "true" if search["allow_unmasked"] else "false"
@@ -535,8 +549,18 @@ def tools_test(_user: SettingsAdmin, body: ToolsTest | None = None):
             )
             test = check_stt
         elif kind == "search":
+            # Die Adressen der Anbieter mit Key stehen fest: der gespeicherte Key kann nirgends sonst landen
             form = _FormSettings(
-                {"SEARCH_SEARXNG_URL": (values_in.get("url") or "").strip()}
+                {
+                    "SEARCH_PROVIDER": values_in.get("provider") or "searxng",
+                    "SEARCH_SEARXNG_URL": (values_in.get("url") or "").strip(),
+                    **{
+                        f"SEARCH_{n.upper()}_API_KEY": str(values_in.get(f"{n}_api_key") or "").strip()
+                        or saved.get(f"SEARCH_{n.upper()}_API_KEY")
+                        or ""
+                        for n in ("brave", "tavily")
+                    },
+                }
             )
             test = check_search
         else:

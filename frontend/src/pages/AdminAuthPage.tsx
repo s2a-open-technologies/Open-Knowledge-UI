@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, errorMessage } from "@/lib/api";
 import { roleLabel } from "@/lib/roles";
 import type { Role, RoleInfo } from "@/lib/types";
@@ -177,6 +178,20 @@ export function AdminAuthPage() {
           </CardContent>
         </Card>
 
+        <Tabs defaultValue="ldap">
+          <TabsList>
+            <TabsTrigger value="ldap">
+              <Network className="size-4" />
+              LDAP
+              {ldap.enabled ? <Badge variant="secondary">aktiv</Badge> : null}
+            </TabsTrigger>
+            <TabsTrigger value="oidc">
+              <KeyRound className="size-4" />
+              OIDC
+              {oidc.enabled ? <Badge variant="secondary">aktiv</Badge> : null}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="ldap">
         <Card>
           <CardContent className="space-y-3 p-4">
             <div className="flex items-start justify-between gap-2">
@@ -238,6 +253,8 @@ export function AdminAuthPage() {
           </CardContent>
         </Card>
 
+          </TabsContent>
+          <TabsContent value="oidc">
         <Card>
           <CardContent className="space-y-3 p-4">
             <div className="flex items-start justify-between gap-2">
@@ -297,6 +314,8 @@ export function AdminAuthPage() {
             </Button>
           </CardContent>
         </Card>
+          </TabsContent>
+        </Tabs>
 
         <div>
           <Button onClick={save} disabled={saving}>

@@ -18,9 +18,9 @@ ADMIN = {"id": 1, "username": "admin"}
 SERVER = textwrap.dedent(
     """
     import os
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
-    srv = FastMCP("prozess")
+    srv = MCPServer("prozess")
 
     @srv.tool()
     def add(a: int, b: int) -> str:

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Download, FileText, Pencil, Plus, Share2, Sparkles, Terminal, Trash2, Upload } from "lucide-react";
+import { Download, Pencil, Plus, Share2, Sparkles, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { AccessDialog } from "@/components/AccessDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -98,57 +98,46 @@ export function SkillsPage() {
         ) : skills.length === 0 ? (
           <p className="text-sm text-muted-foreground">Noch keine Skills.</p>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-3">
             {skills.map((s) => (
-              <Card key={s.id} className="h-full p-4">
-                <CardContent className="flex h-full flex-col gap-3 p-0">
-                  <div className="flex items-start gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary">
-                      <Sparkles className="size-5 text-primary-foreground" />
+              <Card key={s.id} className="h-full p-3">
+                <CardContent className="flex h-full flex-col gap-2 p-0">
+                  <div className="flex items-center gap-2">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary">
+                      <Sparkles className="size-4 text-primary-foreground" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h2 className="truncate font-semibold">/{s.name}</h2>
-                      <span className="text-xs text-muted-foreground">
-                        {s.mine ? (s.is_public ? "öffentlich" : "privat") : `von ${s.owner ?? "?"}`} · Version {s.version}
+                      <h2 className="truncate text-sm font-semibold leading-tight">/{s.name}</h2>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {s.mine ? (s.is_public ? "öffentlich" : "privat") : `von ${s.owner ?? "?"}`} · v{s.version} · {s.files.length} {s.files.length === 1 ? "Datei" : "Dateien"}
+                        {s.has_scripts ? (
+                          <span title={scripts_enabled ? "Enthält Skripte" : "Enthält Skripte, die gerade abgeschaltet sind"}>
+                            {" "}· Skripte{scripts_enabled ? "" : " (aus)"}
+                          </span>
+                        ) : null}
                       </span>
                     </div>
                   </div>
-                  <p className="line-clamp-3 flex-1 text-sm text-muted-foreground">{s.description || "Keine Beschreibung"}</p>
-                  <div className="flex gap-4 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1">
-                      <FileText className="size-3.5" />
-                      {s.files.length} Dateien
-                    </span>
-                    {s.has_scripts ? (
-                      <span className="flex items-center gap-1" title={scripts_enabled ? "Enthält Skripte" : "Enthält Skripte, die gerade abgeschaltet sind"}>
-                        <Terminal className="size-3.5" />
-                        Skripte{scripts_enabled ? "" : " (aus)"}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-wrap gap-1">
+                  <p className="line-clamp-2 flex-1 text-xs text-muted-foreground">{s.description || "Keine Beschreibung"}</p>
+                  <div className="-mb-1 flex items-center gap-0.5">
                     {s.mine ? (
                       <>
-                        <Button variant="ghost" size="sm" onClick={() => setEditing(s)}>
+                        <Button variant="ghost" size="icon-sm" title="Bearbeiten" aria-label="Bearbeiten" onClick={() => setEditing(s)}>
                           <Pencil className="size-4" />
-                          Bearbeiten
                         </Button>
                         {can_share ? (
-                          <Button variant="ghost" size="sm" onClick={() => setSharing(s)}>
+                          <Button variant="ghost" size="icon-sm" title="Freigeben" aria-label="Freigeben" onClick={() => setSharing(s)}>
                             <Share2 className="size-4" />
-                            Freigeben
                           </Button>
                         ) : null}
                       </>
                     ) : null}
-                    <Button variant="ghost" size="sm" onClick={() => void exportZip(s)}>
+                    <Button variant="ghost" size="icon-sm" title="Export" aria-label="Export" onClick={() => void exportZip(s)}>
                       <Download className="size-4" />
-                      Export
                     </Button>
                     {s.mine ? (
-                      <Button variant="ghost" size="sm" className="ml-auto text-destructive" onClick={() => setDeleting(s)}>
+                      <Button variant="ghost" size="icon-sm" title="Löschen" aria-label="Löschen" className="ml-auto text-destructive" onClick={() => setDeleting(s)}>
                         <Trash2 className="size-4" />
-                        Löschen
                       </Button>
                     ) : null}
                   </div>

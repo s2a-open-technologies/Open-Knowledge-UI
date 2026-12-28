@@ -62,7 +62,7 @@ async def _run(command, args, env, tool, arguments, timeout_s: float, max_chars:
                     return {
                         "ok": True,
                         "tools": [
-                            {"name": t.name, "description": (t.description or "")[:2000], "schema": t.inputSchema}
+                            {"name": t.name, "description": (t.description or "")[:2000], "schema": t.input_schema}
                             for t in found.tools[:200]
                         ],
                     }
@@ -72,9 +72,9 @@ async def _run(command, args, env, tool, arguments, timeout_s: float, max_chars:
         text = getattr(block, "text", None)
         parts.append(text if isinstance(text, str) else f"[{getattr(block, 'type', 'Inhalt')} nicht übergeben]")
     text = "\n".join(parts).strip()
-    if not text and getattr(result, "structuredContent", None):
-        text = str(result.structuredContent)
-    return {"ok": True, "text": text[:max_chars], "is_error": bool(result.isError)}
+    if not text and getattr(result, "structured_content", None):
+        text = str(result.structured_content)
+    return {"ok": True, "text": text[:max_chars], "is_error": bool(result.is_error)}
 
 
 def run(

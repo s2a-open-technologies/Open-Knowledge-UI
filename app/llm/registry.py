@@ -84,7 +84,7 @@ class ResolvedModel:
     params: dict
     system_prompt: str
     knowledge_ids: tuple[str, ...] | None
-    # Websuche-Werkzeug zugeschaltet (greift nur, wenn SearXNG und PII-Filter eingerichtet sind)
+    # Websuche-Werkzeug zugeschaltet (greift nur, wenn Anbieter und PII-Filter eingerichtet sind)
     web_search: bool = False
     # Bild-Anhaenge gehen direkt an das Modell (zusaetzlich zum gelesenen Text)
     vision: bool = False
@@ -294,7 +294,7 @@ def list_models(force: bool = False) -> dict:
         "compaction": _compaction_summary(),
         "errors": errors,
         "default": default_model_ref(),
-        # Websuche pro Modell ist nur zuschaltbar, wenn SearXNG UND der PII-Filter eingerichtet sind
+        # Websuche pro Modell ist nur zuschaltbar, wenn ein Anbieter UND der PII-Filter eingerichtet sind
         "web_search_available": web_search_available(),
         # maskiert der PII-Filter die Suchanfragen? (sonst Warnhinweis im Konfig-Dialog)
         "web_search_masked": web_search_masked(),

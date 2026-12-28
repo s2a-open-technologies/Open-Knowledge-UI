@@ -550,6 +550,8 @@ class McpServer(Base):
     token_env = Column(String(100), nullable=False, default="")  # Name der Umgebungsvariablen fuer das Token
     # shared: ein Token des Besitzers fuer alle; per_user: jeder hinterlegt sein eigenes
     auth_mode = Column(String(10), nullable=False, default="per_user")
+    # bearer: Token; basic: "benutzer:passwort" (HTTP Basic), in denselben Spalten wie das Token
+    auth_scheme = Column(String(10), nullable=False, default="bearer")
     owner_token = Column(EncryptedText)
     disabled_tools = Column(Text, nullable=False, default="[]")  # JSON-Liste abgeschalteter Werkzeuge
     is_public = Column(Boolean, nullable=False, default=False)

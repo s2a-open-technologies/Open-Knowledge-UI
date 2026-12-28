@@ -32,12 +32,15 @@ class McpIn(BaseModel):
     args: str = ""  # eine Zeile, wie in der Shell
     token_env: str = ""  # Name der Umgebungsvariablen, in der das Token beim Prozess ankommt
     auth_mode: str = "per_user"
+    auth_scheme: str = "bearer"  # bearer: Token; basic: Benutzername und Passwort
+    username: str = ""  # nur basic; das Passwort steht in token
     # None = unveraendert, "" = loeschen (nur Modus shared)
     token: str | None = None
 
 
 class McpTokenIn(BaseModel):
-    token: str = ""
+    token: str = ""  # bei basic das Passwort
+    username: str = ""
 
 
 class McpToolsIn(BaseModel):
@@ -54,6 +57,7 @@ class McpOut(BaseModel):
     args: str | None = None
     token_env: str | None = None
     auth_mode: str = "per_user"
+    auth_scheme: str = "bearer"
     has_owner_token: bool | None = None
     has_my_token: bool = False
     usable: bool = True

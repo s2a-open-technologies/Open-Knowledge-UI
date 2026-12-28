@@ -6,6 +6,23 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Neu
+
+- **Websuche: Anbieter wählbar.** Unter Administration › Tools stehen SearXNG (Standard), Brave Search und Tavily zur Wahl; für Brave und Tavily trägt man einen API-Key ein. Migration 0050.
+- **MCP-Server mit Benutzername und Passwort.** Bei Servern mit Adresse wählt der Besitzer neben „Token“ jetzt auch „Benutzername und Passwort“ (HTTP Basic), etwa für die MCP-App von Nextcloud mit App-Passwort. Beim Modus „jeder mit eigenem Token“ gibt jeder sein eigenes Konto ein. Ein Wechsel des Verfahrens löscht die gespeicherten Zugangsdaten. Migration 0049.
+
+### Geändert
+
+- **Authentifizierung:** LDAP und OIDC stehen in eigenen Reitern; „aktiv“ zeigt, was eingeschaltet ist.
+- **Einlesen & Modelle:** „Tabellen prüfen“ und „Bilder im Chat“ zeigen ohne eigene Wahl wieder „Standardmodell (…)“. Nur wenn die Bildbeschreibung ein eigenes Modell hat, steht dort „Wie Bildbeschreibung (…)“.
+- **Kompaktere Karten** in den Übersichten Knowledge, Skills, Prompts und MCP-Server: mehr Spalten, weniger Höhe, Aktionen als Symbole mit Tooltip.
+
+### Behoben
+
+- **MCP auf die Python-Bibliothek `mcp` 2.x umgestellt.** Frisch gebaute Images zogen Version 2 und MCP funktionierte dann nicht mehr. App und Tool-Worker neu bauen.
+- Im **Protokoll** (Administration) lässt sich wieder scrollen.
+- **Aktuelle `npx`-MCP-Server starten wieder.** Das Worker-Image bringt jetzt Node 26 (LTS) mit statt des nicht mehr unterstützten Node 18 aus Debian, mit dem neuere Pakete wie `mcp-remote` abbrachen (`File is not defined`). Image neu bauen: `docker compose build tool-worker`.
+
 ## [0.5.0] - 2026-12-19
 
 ### Neu

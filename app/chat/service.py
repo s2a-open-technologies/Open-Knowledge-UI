@@ -198,7 +198,7 @@ def _resolve_chat_model(user: dict, model_ref, thinking: str | None = None):
         if thinking:  # Wahl im Chat gilt nur fuer diese Frage und schlaegt die Modell-Einstellung
             resolved = dataclasses.replace(resolved, params={**resolved.params, "thinking": thinking})
         tools = list(runtime.state.agent_tools)
-        # Websuche nur, wenn das Modell sie hat UND SearXNG samt PII-Filter eingerichtet sind.
+        # Websuche nur, wenn das Modell sie hat UND Anbieter samt PII-Filter eingerichtet sind.
         if resolved.web_search:
             web_tool = build_web_search_tool()
             if web_tool:

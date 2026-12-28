@@ -137,7 +137,7 @@ sehen die Zwischenschritte der Suche.
 # Tools
 
 Unter **Tools** richten Sie Zusatzdienste ein: **Spracheingabe**
-(Sprache-zu-Text), **Websuche** (SearXNG), den **PII-Filter** und die
+(Sprache-zu-Text), **Websuche**, den **PII-Filter** und die
 Tool-Worker.
 
 ![Tools](bilder/administration/06-tools.png)
@@ -151,7 +151,17 @@ prüft auch einen langen Text.
 
 ## Websuche
 
-Die Websuche nutzt eine SearXNG-Instanz. Ist der PII-Filter aktiv, werden
+Unter **Anbieter** wählen Sie, wer sucht; aktiv ist immer genau einer.
+
+| Anbieter | Sie tragen ein | Hinweis |
+|---|---|---|
+| SearXNG (Standard) | Adresse und Kategorien | selbst betrieben, wird mit Compose mitgeliefert; öffentliche Suchmaschinen können sie drosseln |
+| Brave Search | API-Key | Anfragen gehen an Brave; bevorzugt Treffer aus Deutschland |
+| Tavily | API-Key | Anfragen gehen an Tavily |
+
+Keys werden verschlüsselt gespeichert, nie angezeigt und bleiben beim Umschalten erhalten; **Entfernen** und
+**Speichern** löschen sie. **Testen** prüft die eingetragenen Werte. Bei Brave und Tavily gelten deren
+Datenschutzbedingungen und Preise; klären Sie das vor dem Einsatz (Auftragsverarbeitung). Ist der PII-Filter aktiv, werden
 Suchanfragen und Ergebnisse maskiert, außer Sie erlauben ausdrücklich
 unmaskierte Suchen.
 

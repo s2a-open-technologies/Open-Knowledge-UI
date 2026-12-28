@@ -27,12 +27,13 @@ nie Anweisung, und laeuft bei aktivem PII-Filter durch die Maskierung (fail-clos
 """
 
 import asyncio
+import base64
 import re
 import unicodedata
 from contextlib import asynccontextmanager
 from logging import getLogger
 
-import httpx
+import httpx2
 from langchain_core.tools import StructuredTool
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
@@ -59,6 +60,15 @@ class McpUnavailable(RuntimeError):
     """Server nicht erreichbar oder antwortet nicht wie erwartet (Meldung auf Deutsch)."""
 
 
+def _auth_headers(conn: dict) -> dict:
+    token = conn.get("token")
+    if not token:
+        return {}
+    if conn.get("auth_scheme") == "basic":
+        return {"Authorization": "Basic " + base64.b64encode(token.encode()).decode("ascii")}
+    return {"Authorization": f"Bearer {token}"}
+
+
 @asynccontextmanager
 async def _session(conn: dict, timeout: float):
     # Erneut pruefen: ein Name kann nach dem Speichern auf eine gesperrte Adresse (z. B. Cloud-Metadaten) zeigen
@@ -66,16 +76,42 @@ async def _session(conn: dict, timeout: float):
         await asyncio.to_thread(reject_link_local, conn["url"])
     except BlockedTargetError as e:
         raise McpUnavailable(str(e)) from None
-    headers = {"Authorization": f"Bearer {conn['token']}"} if conn.get("token") else {}
-    async with httpx.AsyncClient(
-        headers=headers,
-        timeout=httpx.Timeout(timeout, read=max(timeout, 60.0)),
-        follow_redirects=False,
-    ) as http:
-        async with streamable_http_client(conn["url"], http_client=http) as (read, write, _):
-            async with ClientSession(read, write) as session:
-                await session.initialize()
-                yield session
+    # Das SDK meldet HTTP-Fehler und Verbindungsabbrueche nur noch allgemein: Ursache selbst merken
+    seen: dict = {}
+
+    async def note(response: httpx2.Response) -> None:
+        if response.request.method == "POST":
+            seen["status"] = response.status_code
+
+    class Transport(httpx2.AsyncHTTPTransport):
+        async def handle_async_request(self, request):
+            try:
+                return await super().handle_async_request(request)
+            except httpx2.TransportError as e:
+                seen["transport"] = e
+                raise
+
+    try:
+        async with httpx2.AsyncClient(
+            headers=_auth_headers(conn),
+            timeout=httpx2.Timeout(timeout, read=max(timeout, 60.0)),
+            follow_redirects=False,
+            event_hooks={"response": [note]},
+            transport=Transport(),
+        ) as http:
+            async with streamable_http_client(conn["url"], http_client=http) as (read, write):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    yield session
+    except Exception as e:  # CancelledError (Zeitlimit, Stop) laeuft durch
+        status = seen.get("status", 0)
+        if status in (401, 403):
+            raise McpUnavailable(f"Der Server lehnt die Anmeldung ab ({status})") from None
+        if status >= 300:
+            raise McpUnavailable(f"Der Server antwortet mit Status {status}") from None
+        if status == 0 and "transport" in seen:
+            raise _fail(seen["transport"]) from None
+        raise e
 
 
 def _stdio(conn: dict, tool: str | None, arguments: dict | None, timeout: float) -> dict:
@@ -104,12 +140,7 @@ def _fail(e: BaseException) -> McpUnavailable:
         return e
     if isinstance(e, (TimeoutError, asyncio.TimeoutError)):
         return McpUnavailable("Zeitüberschreitung")
-    if isinstance(e, httpx.HTTPStatusError):
-        code = e.response.status_code
-        if code in (401, 403):
-            return McpUnavailable("Der Server lehnt das Token ab (401/403)")
-        return McpUnavailable(f"Der Server antwortet mit Status {code}")
-    if isinstance(e, httpx.RequestError):
+    if isinstance(e, httpx2.RequestError):
         return McpUnavailable("Der Server ist nicht erreichbar")
     # ExceptionGroup aus anyio: erste Ursache zeigen
     inner = getattr(e, "exceptions", None)
@@ -142,7 +173,7 @@ async def list_tools(conn: dict, timeout: float | None = None) -> list[dict]:
             raise
         raise _fail(e) from None
     return [
-        {"name": t.name, "description": (t.description or "").strip(), "schema": t.inputSchema or {"type": "object"}}
+        {"name": t.name, "description": (t.description or "").strip(), "schema": t.input_schema or {"type": "object"}}
         for t in result.tools
     ]
 
@@ -153,8 +184,8 @@ def _text(result) -> str:
         text = getattr(block, "text", None)
         parts.append(text if isinstance(text, str) else f"[{getattr(block, 'type', 'Inhalt')} nicht übergeben]")
     out = "\n".join(parts).strip()
-    if not out and getattr(result, "structuredContent", None):
-        out = str(result.structuredContent)
+    if not out and getattr(result, "structured_content", None):
+        out = str(result.structured_content)
     return out or "(leere Antwort)"
 
 
@@ -173,7 +204,7 @@ async def call_tool(conn: dict, name: str, arguments: dict, timeout: float | Non
             raise
         raise _fail(e) from None
     text = _text(result)
-    return f"FEHLER des Werkzeugs: {text}" if result.isError else text
+    return f"FEHLER des Werkzeugs: {text}" if result.is_error else text
 
 
 def _slug(name: str) -> str:

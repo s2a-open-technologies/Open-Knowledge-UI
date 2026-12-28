@@ -250,11 +250,11 @@ export function ModelConfigDialog({
               <InheritToggle group="web" own={own} setOwn={setOwn} parent={parentName} from={model?.config?.inherited_from?.web_search} />
             ) : null}
             <fieldset disabled={inherits("web")} className="min-w-0 border-0 p-0">
-            <SettingRow id="mc-web" label="Websuche (SearXNG)" hint={<>{webSearchAvailable
+            <SettingRow id="mc-web" label="Websuche" hint={<>{webSearchAvailable
                     ? webSearchMasked
                       ? "Das Modell darf im Web recherchieren. Suchanfragen werden vorher durch den PII-Filter maskiert."
-                      : "Das Modell darf im Web recherchieren. Achtung: Ohne PII-Filter gehen Suchanfragen unmaskiert an SearXNG und die Suchmaschinen."
-                    : "Nicht verfügbar: Dafür muss SearXNG unter Administration › Tools eingerichtet sein, dazu ein PII-Filter oder die Freigabe „Auch ohne PII-Filter erlauben“."}</>}>
+                      : "Das Modell darf im Web recherchieren. Achtung: Ohne PII-Filter gehen Suchanfragen unmaskiert an den Suchanbieter."
+                    : "Nicht verfügbar: Dafür muss unter Administration › Tools ein Suchanbieter eingerichtet sein, dazu ein PII-Filter oder die Freigabe „Auch ohne PII-Filter erlauben“."}</>}>
               <Switch
                 id="mc-web"
                 checked={webSearch && webSearchAvailable}

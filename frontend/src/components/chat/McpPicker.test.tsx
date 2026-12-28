@@ -14,6 +14,7 @@ const server = (id: number, name: string): McpItem => ({
   args: null,
   token_env: null,
   auth_mode: "per_user",
+  auth_scheme: "bearer",
   has_owner_token: null,
   has_my_token: true,
   usable: true,

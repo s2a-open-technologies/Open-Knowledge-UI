@@ -1,13 +1,14 @@
 """MCP-Server: Besitz, Freigabe, Tokens je Nutzer, Werkzeuge im Chat, Maskierung und Ausfaelle."""
 
 import asyncio
+import base64
 import socket
 import threading
 import time
 
 import pytest
 import uvicorn
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.mcpserver import Context, MCPServer
 
 from app.auth import user_admin
 from app.chat import service
@@ -29,7 +30,7 @@ def _free_port() -> int:
 def mcp_url():
     """Ein echter MCP-Server (Streamable HTTP) im eigenen Thread."""
     port = _free_port()
-    srv = FastMCP("test", host="127.0.0.1", port=port)
+    srv = MCPServer("test")
 
     @srv.tool()
     def add(a: int, b: int) -> str:
@@ -39,7 +40,7 @@ def mcp_url():
     @srv.tool()
     def whoami(ctx: Context) -> str:
         """Gibt den Authorization-Header zurueck."""
-        return ctx.request_context.request.headers.get("authorization", "kein Token")
+        return (ctx.headers or {}).get("authorization", "kein Token")
 
     @srv.tool()
     def kunde() -> str:
@@ -51,7 +52,7 @@ def mcp_url():
         """Schlaegt fehl."""
         raise ValueError("boom")
 
-    config = uvicorn.Config(srv.streamable_http_app(), host="127.0.0.1", port=port, log_level="warning")
+    config = uvicorn.Config(srv.streamable_http_app(host="127.0.0.1"), host="127.0.0.1", port=port, log_level="warning")
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -414,3 +415,100 @@ def test_chat_refuses_servers_when_the_admin_turned_mcp_off(db, app, mcp_url):
     with pytest.raises(ChatError, match="abgeschaltet"):
         service._start_mcp({"mcp_ids": [sid]}, eva_u, [])
     assert service._start_mcp({}, eva_u, []) == ""
+
+
+# ---------- Benutzername und Passwort (HTTP Basic) ----------
+
+
+def _basic(username: str, password: str) -> str:
+    return "Basic " + base64.b64encode(f"{username}:{password}".encode()).decode()
+
+
+def _sent_header(user: dict, server_id: int) -> str:
+    conn = servers.connection_for_test(user, server_id)
+
+    async def run():
+        async with client._session(conn, 10) as session:
+            result = await session.call_tool("whoami", {})
+        return result.content[0].text
+
+    return asyncio.run(run())
+
+
+def test_basic_shared_and_per_user(db, app, mcp_url):
+    turn_on()
+    eva_u, bob_u = add_user(db, "eva", "editor"), add_user(db, "bob", "user")
+    eva, bob = client_for(app, eva_u), client_for(app, bob_u)
+    r = make(eva, mcp_url, auth_mode="shared", auth_scheme="basic", username="eva", token="pä:ss wort")
+    assert r.status_code == 201, r.text
+    assert r.json()["auth_scheme"] == "basic" and "pä:ss" not in r.text
+    assert _sent_header(eva_u, r.json()["id"]) == _basic("eva", "pä:ss wort")
+
+    pid = make(eva, mcp_url, name="Pro Nutzer", auth_mode="per_user", auth_scheme="basic").json()["id"]
+    eva.put(f"/api/mcp/{pid}/access", json={"is_public": True})
+    r = bob.put(f"/api/mcp/{pid}/token", json={"username": "bob", "token": "app-pw"})
+    assert r.status_code == 200 and r.json()["has_my_token"] is True
+    assert _sent_header(bob_u, pid) == _basic("bob", "app-pw")
+
+
+def test_basic_needs_username_and_password(db, app, mcp_url):
+    turn_on()
+    eva = client_for(app, add_user(db, "eva", "editor"))
+    shared = {"auth_mode": "shared", "auth_scheme": "basic"}
+    assert make(eva, mcp_url, **shared, token="pw").status_code == 400
+    assert make(eva, mcp_url, **shared, username="eva").status_code == 400
+    assert make(eva, mcp_url, **shared, username="a:b", token="pw").status_code == 400
+    assert make(eva, mcp_url, auth_scheme="digest").status_code == 400
+    pid = make(eva, mcp_url, auth_mode="per_user", auth_scheme="basic").json()["id"]
+    assert eva.put(f"/api/mcp/{pid}/token", json={"token": "pw"}).status_code == 400
+    assert stdio(eva, auth_scheme="basic").json()["auth_scheme"] == "bearer"
+
+
+def test_changed_scheme_drops_stored_credentials(db, app, mcp_url):
+    turn_on()
+    eva_u = add_user(db, "eva", "editor")
+    eva = client_for(app, eva_u)
+    sid = make(eva, mcp_url, auth_mode="shared", token="geheim").json()["id"]
+    body = {"name": "Rechner", "url": mcp_url, "auth_mode": "shared", "auth_scheme": "basic"}
+    assert eva.put(f"/api/mcp/{sid}", json=body).status_code == 400
+    assert eva.put(f"/api/mcp/{sid}", json={**body, "username": "eva", "token": "pw"}).status_code == 200
+    # ohne neues Passwort bleibt das gespeicherte
+    assert eva.put(f"/api/mcp/{sid}", json=body).status_code == 200
+    assert _sent_header(eva_u, sid) == _basic("eva", "pw")
+
+    pid = make(eva, mcp_url, name="Pro Nutzer", auth_mode="per_user").json()["id"]
+    eva.put(f"/api/mcp/{pid}/token", json={"token": "t"})
+    r = eva.put(f"/api/mcp/{pid}", json={**body, "name": "Pro Nutzer", "auth_mode": "per_user"})
+    assert r.status_code == 200 and r.json()["has_my_token"] is False
+
+
+@pytest.mark.parametrize("status,word", [(401, "lehnt die Anmeldung ab"), (403, "lehnt die Anmeldung ab"), (500, "Status 500"), (302, "Status 302")])
+def test_http_errors_are_named(db, status, word):
+    """Falsche Zugangsdaten und Weiterleitungen bekommen eine verstaendliche Meldung."""
+    import http.server
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.send_response(status)
+            self.send_header("Location", "http://127.0.0.1:9/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    conn = {"url": f"http://127.0.0.1:{server.server_port}/mcp", "transport": "http", "token": "eva:falsch", "auth_scheme": "basic"}
+    try:
+        with pytest.raises(client.McpUnavailable) as e:
+            asyncio.run(client.list_tools(conn, 10))
+    finally:
+        server.shutdown()
+    assert word in str(e.value) and "falsch" not in str(e.value)
+
+
+def test_unreachable_server_is_named(db):
+    conn = {"url": f"http://127.0.0.1:{_free_port()}/mcp", "transport": "http", "token": None}
+    with pytest.raises(client.McpUnavailable, match="nicht erreichbar"):
+        asyncio.run(client.list_tools(conn, 10))

@@ -58,6 +58,7 @@ def _target(body: McpIn) -> dict:
         "command": body.command,
         "args": body.args,
         "token_env": body.token_env,
+        "auth_scheme": body.auth_scheme,
     }
 
 
@@ -87,7 +88,7 @@ def mcp_create(user: CurrentUser, body: McpIn | None = None):
     body = body or McpIn()
     return _run(
         lambda: store.create_server(
-            user, body.name, body.description, body.url, body.auth_mode, body.token or "", **_target(body)
+            user, body.name, body.description, body.url, body.auth_mode, body.token or "", body.username, **_target(body)
         )
     )
 
@@ -107,7 +108,7 @@ def mcp_update(server_id: int, user: CurrentUser, body: McpIn | None = None):
     body = body or McpIn()
     out = _run(
         lambda: store.update_server(
-            user, server_id, body.name, body.description, body.url, body.auth_mode, body.token, **_target(body)
+            user, server_id, body.name, body.description, body.url, body.auth_mode, body.token, body.username, **_target(body)
         )
     )
     if out is None:
@@ -128,7 +129,7 @@ def mcp_token_set(server_id: int, user: CurrentUser, body: McpTokenIn | None = N
     """Eigenes Token des Nutzers fuer diesen Server (Modus per_user)."""
     _require_enabled()
     body = body or McpTokenIn()
-    out = _run(lambda: store.set_credential(user, server_id, body.token))
+    out = _run(lambda: store.set_credential(user, server_id, body.token, body.username))
     if out is None:
         raise fail("MCP-Server nicht gefunden", 404)
     return out

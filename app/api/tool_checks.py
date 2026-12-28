@@ -22,6 +22,7 @@ import time
 
 import requests
 
+from app.agent.tools import search_providers
 from app.core.settings_service import SettingsService
 
 
@@ -64,7 +65,18 @@ def check_stt(settings: SettingsService) -> dict:
 
 
 def check_search(settings: SettingsService) -> dict:
-    """SearXNG Metasuchmaschine testen."""
+    """Den gewaehlten Anbieter der Websuche testen."""
+    provider = settings.get("SEARCH_PROVIDER") or "searxng"
+    if provider != "searxng":
+        key = settings.get(f"SEARCH_{provider.upper()}_API_KEY") or ""
+        try:
+            found = search_providers.search({"provider": provider, "key": key}, "test", 1, None)
+        except search_providers.SearchError as e:
+            return {"success": False, "error": str(e)}
+        return {
+            "success": True,
+            "message": f"{search_providers.LABELS[provider]} erreichbar. {len(found)} Test-Ergebnis(se) zurückgegeben.",
+        }
     url = settings.get("SEARCH_SEARXNG_URL") or ""
     if not url:
         return {"success": False, "error": "SEARCH_SEARXNG_URL ist nicht gesetzt"}

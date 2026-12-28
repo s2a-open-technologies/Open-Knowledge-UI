@@ -187,7 +187,8 @@ def probe_source(cfg: SourceConfig, client=None, sample_vector: bool = False) ->
             )
         info = client.get_collection(cfg.collection)
         dense, sparse = _vector_info(info)
-        wanted = [cfg.dense_vector] if sample_vector else False
+        # Einen unbekannten Vektornamen nicht anfragen: sonst verdraengt der Fehler des Clients die lesbare Meldung
+        wanted = [cfg.dense_vector] if sample_vector and cfg.dense_vector in dense else False
         points, _ = client.scroll(
             cfg.collection, limit=1, with_payload=True, with_vectors=wanted
         )

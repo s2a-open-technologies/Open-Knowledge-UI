@@ -68,38 +68,35 @@ export function PromptsPage() {
         ) : prompts.length === 0 ? (
           <p className="text-sm text-muted-foreground">Noch keine Prompts.</p>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-3">
             {prompts.map((p) => (
-              <Card key={p.id} className="h-full p-4">
-                <CardContent className="flex h-full flex-col gap-3 p-0">
-                  <div className="flex items-start gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary">
-                      <BookText className="size-5 text-primary-foreground" />
+              <Card key={p.id} className="h-full p-3">
+                <CardContent className="flex h-full flex-col gap-2 p-0">
+                  <div className="flex items-center gap-2">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary">
+                      <BookText className="size-4 text-primary-foreground" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h2 className="truncate font-semibold">/{p.name}</h2>
-                      <span className="text-xs text-muted-foreground">
+                      <h2 className="truncate text-sm font-semibold leading-tight">/{p.name}</h2>
+                      <span className="block truncate text-xs text-muted-foreground">
                         {p.mine ? (p.is_public ? "öffentlich" : "privat") : `von ${p.owner ?? "?"}`}
                       </span>
                     </div>
                   </div>
-                  <p className="line-clamp-2 text-sm text-muted-foreground">{p.description || "Keine Beschreibung"}</p>
-                  <p className="line-clamp-4 flex-1 whitespace-pre-wrap rounded-lg bg-surface-subtle p-2 text-xs">{p.body}</p>
+                  <p className="line-clamp-1 text-xs text-muted-foreground">{p.description || "Keine Beschreibung"}</p>
+                  <p className="line-clamp-2 flex-1 whitespace-pre-wrap rounded-md bg-surface-subtle px-2 py-1 text-xs">{p.body}</p>
                   {p.mine ? (
-                    <div className="flex gap-1">
-                      <Button variant="ghost" size="sm" onClick={() => setEditing(p)}>
+                    <div className="-mb-1 flex items-center gap-0.5">
+                      <Button variant="ghost" size="icon-sm" title="Bearbeiten" aria-label="Bearbeiten" onClick={() => setEditing(p)}>
                         <Pencil className="size-4" />
-                        Bearbeiten
                       </Button>
                       {can_share ? (
-                        <Button variant="ghost" size="sm" onClick={() => setSharing(p)}>
+                        <Button variant="ghost" size="icon-sm" title="Freigeben" aria-label="Freigeben" onClick={() => setSharing(p)}>
                           <Share2 className="size-4" />
-                          Freigeben
                         </Button>
                       ) : null}
-                      <Button variant="ghost" size="sm" className="ml-auto text-destructive" onClick={() => setDeleting(p)}>
+                      <Button variant="ghost" size="icon-sm" title="Löschen" aria-label="Löschen" className="ml-auto text-destructive" onClick={() => setDeleting(p)}>
                         <Trash2 className="size-4" />
-                        Löschen
                       </Button>
                     </div>
                   ) : null}

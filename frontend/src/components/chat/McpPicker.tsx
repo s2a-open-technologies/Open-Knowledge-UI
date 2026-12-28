@@ -46,10 +46,10 @@ export function McpPicker({ servers, selectedIds, onChange }: McpPickerProps) {
             disabled={!s.usable}
             onCheckedChange={(c) => onChange(c ? [...new Set([...chosen, s.id])] : chosen.filter((x) => x !== s.id))}
             onSelect={(e) => e.preventDefault()}
-            title={s.usable ? s.description : "Dir fehlt ein eigenes Token (Seite MCP-Server)"}
+            title={s.usable ? s.description : "Dir fehlt die eigene Anmeldung (Seite MCP-Server)"}
           >
             <span className="truncate">{s.name}</span>
-            {!s.usable ? <span className="ml-2 shrink-0 text-xs text-muted-foreground">Token fehlt</span> : null}
+            {!s.usable ? <span className="ml-2 shrink-0 text-xs text-muted-foreground">Anmeldung fehlt</span> : null}
           </DropdownMenuCheckboxItem>
         ))}
       </DropdownMenuContent>

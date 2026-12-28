@@ -232,7 +232,7 @@ def models_config_save(_user: ModelAdmin, body: ModelConfigSave | None = None):
 
         if not web_search_available():
             raise fail(
-                "Die Websuche braucht SearXNG (Administration › Tools) und entweder einen aktiven "
+                "Die Websuche braucht einen eingerichteten Anbieter (Administration › Tools) und entweder einen aktiven "
                 "PII-Filter oder die ausdrückliche Freigabe „Auch ohne PII-Filter erlauben“. "
                 "Suchanfragen verlassen das System.",
                 400,

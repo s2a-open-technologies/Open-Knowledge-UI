@@ -30,6 +30,9 @@ Anmeldung am Zielserver (``auth_mode``):
 - ``per_user``: jeder hinterlegt sein eigenes Token (``mcp_credentials``); ohne eigenes Token bleibt der Server fuer
   diesen Nutzer gesperrt. So entscheidet der Zielserver ueber die Rechte des echten Nutzers.
 
+Verfahren (``auth_scheme``): ``bearer`` sendet ein Token, ``basic`` Benutzername und Passwort (HTTP Basic, nur bei
+einer Adresse). Bei ``basic`` steht ``benutzer:passwort`` dort, wo sonst das Token steht.
+
 Tokens liegen verschluesselt und verlassen die Datenbank nur Richtung Zielserver, nie Richtung Oberflaeche.
 """
 
@@ -51,6 +54,7 @@ TOKEN_MAX = 4000
 PER_USER_MAX = 20
 AUTH_MODES = ("none", "shared", "per_user")
 TRANSPORTS = ("http", "stdio")
+AUTH_SCHEMES = ("bearer", "basic")
 # muss zu tool_worker/mcp_stdio.py passen
 RESERVED_ENV = frozenset({"PATH", "HOME", "USER", "SHELL", "TMPDIR", "XDG_CACHE_HOME", "XDG_DATA_HOME", "ALL_PROXY", "NO_PROXY"})
 RESERVED_PREFIXES = ("NPM_", "UV_", "NODE", "PYTHON", "BASH", "LD_", "DYLD_", "SSL_", "REQUESTS_", "HTTP", "PIP_")
@@ -109,7 +113,7 @@ def _clean_args(args) -> list[str]:
     return args
 
 
-def _clean(name, description, url, auth_mode, *, transport="http", command="", args=None, token_env="") -> dict:
+def _clean(name, description, url, auth_mode, *, transport="http", command="", args=None, token_env="", auth_scheme="bearer") -> dict:
     name = (name or "").strip()
     description = (description or "").strip()
     url = (url or "").strip()
@@ -117,6 +121,7 @@ def _clean(name, description, url, auth_mode, *, transport="http", command="", a
     transport = (transport or "http").strip()
     command = (command or "").strip()
     token_env = (token_env or "").strip()
+    auth_scheme = (auth_scheme or "bearer").strip()
     if not name:
         raise McpError("Der Name fehlt")
     if len(name) > NAME_MAX or not _NAME.match(name):
@@ -127,6 +132,10 @@ def _clean(name, description, url, auth_mode, *, transport="http", command="", a
         raise McpError("Unbekannte Art des Servers")
     if auth_mode not in AUTH_MODES:
         raise McpError("Unbekannter Anmeldemodus")
+    if auth_scheme not in AUTH_SCHEMES:
+        raise McpError("Unbekanntes Anmeldeverfahren")
+    if transport == "stdio" or auth_mode == "none":
+        auth_scheme = "bearer"
     arg_list: list[str] = []
     if transport == "stdio":
         # Prozess im Netz-Worker: keine Adresse, nur npx/uvx mit Paket und Argumenten
@@ -164,6 +173,7 @@ def _clean(name, description, url, auth_mode, *, transport="http", command="", a
         "command": command,
         "args": json.dumps(arg_list, ensure_ascii=False),
         "token_env": token_env,
+        "auth_scheme": auth_scheme,
     }
 
 
@@ -174,6 +184,21 @@ def _clean_token(token) -> str:
     if any(c in token for c in "\r\n"):
         raise McpError("Das Token darf keine Zeilenumbrüche enthalten")
     return token
+
+
+def _secret(scheme: str, username, token) -> str:
+    """Was gespeichert wird: das Token, bei ``basic`` ``benutzer:passwort``. Leer = nichts angegeben."""
+    token = _clean_token(token)
+    if scheme != "basic":
+        return token
+    username = _clean_token(username)
+    if not username and not token:
+        return ""
+    if not username or not token:
+        raise McpError("Benutzername und Passwort angeben")
+    if ":" in username:
+        raise McpError("Der Benutzername darf keinen Doppelpunkt enthalten")
+    return _clean_token(f"{username}:{token}")
 
 
 def _tools_off(s: McpServer) -> list[str]:
@@ -223,6 +248,7 @@ def _view(db, s: McpServer, user: dict, owner: str | None) -> dict:
         "args": shlex.join(_args(s)) if mine else None,
         "token_env": s.token_env if mine else None,
         "auth_mode": s.auth_mode,
+        "auth_scheme": s.auth_scheme,
         "has_owner_token": bool(s.owner_token) if mine else None,
         "has_my_token": _has_credential(db, s.id, user["id"]),
         "usable": _usable(db, s, user),
@@ -261,11 +287,11 @@ def is_owner(user: dict, server_id: int) -> bool:
         return db.query(McpServer).filter_by(id=server_id, owner_id=user["id"]).first() is not None
 
 
-def create_server(user: dict, name, description, url, auth_mode, token="", **target) -> dict:
-    """``target``: ``transport``, ``command``, ``args``, ``token_env`` fuer Server als Prozess (stdio)."""
+def create_server(user: dict, name, description, url, auth_mode, token="", username="", **target) -> dict:
+    """``target``: ``transport``, ``command``, ``args``, ``token_env`` (Server als Prozess) und ``auth_scheme``."""
     c = _clean(name, description, url, auth_mode, **target)
     name, auth_mode = c["name"], c["auth_mode"]
-    token = _clean_token(token) if auth_mode == "shared" else ""
+    token = _secret(c["auth_scheme"], username, token) if auth_mode == "shared" else ""
     with get_db_service().session_scope() as db:
         if db.query(McpServer).filter_by(owner_id=user["id"]).count() >= PER_USER_MAX:
             raise McpError(f"Es sind höchstens {PER_USER_MAX} eigene MCP-Server möglich")
@@ -280,8 +306,10 @@ def create_server(user: dict, name, description, url, auth_mode, token="", **tar
         return _view(db, s, user, None)
 
 
-def update_server(user: dict, server_id: int, name, description, url, auth_mode, token=None, **target) -> dict | None:
-    """``token=None`` laesst das Token unveraendert, ``""`` loescht es."""
+def update_server(
+    user: dict, server_id: int, name, description, url, auth_mode, token=None, username="", **target
+) -> dict | None:
+    """``token=None`` laesst die Zugangsdaten unveraendert, ``""`` loescht sie."""
     c = _clean(name, description, url, auth_mode, **target)
     name, auth_mode = c["name"], c["auth_mode"]
     with get_db_service().session_scope() as db:
@@ -297,12 +325,17 @@ def update_server(user: dict, server_id: int, name, description, url, auth_mode,
                 raise McpError("Bei geändertem Ziel (Adresse oder Paket) bitte das Token erneut eingeben")
             # Eigene Tokens der Nutzer galten fuer das alte Ziel
             db.query(McpCredential).filter_by(server_id=s.id).delete()
+        if c["auth_scheme"] != s.auth_scheme:
+            # Gespeichertes passt nicht zum neuen Verfahren
+            if auth_mode == "shared" and token is None and s.owner_token:
+                raise McpError("Bei geändertem Verfahren bitte die Zugangsdaten erneut eingeben")
+            db.query(McpCredential).filter_by(server_id=s.id).delete()
         for key, value in c.items():
             setattr(s, key, value)
         if auth_mode != "shared":
             s.owner_token = None
         elif token is not None:
-            s.owner_token = _clean_token(token) or None
+            s.owner_token = _secret(c["auth_scheme"], username, token) or None
         if auth_mode != "per_user":
             db.query(McpCredential).filter_by(server_id=s.id).delete()
         db.commit()
@@ -358,17 +391,17 @@ def delete_user_mcp(db, user_id: int) -> None:
     db.query(McpCredential).filter_by(user_id=user_id).delete()
 
 
-def set_credential(user: dict, server_id: int, token: str) -> dict | None:
-    """Eigenes Token des Nutzers fuer einen Server, den er lesen darf (Modus per_user)."""
-    token = _clean_token(token)
-    if not token:
-        raise McpError("Das Token fehlt")
+def set_credential(user: dict, server_id: int, token: str, username: str = "") -> dict | None:
+    """Eigene Zugangsdaten des Nutzers fuer einen Server, den er lesen darf (Modus per_user)."""
     with get_db_service().session_scope() as db:
         s = db.query(McpServer).filter_by(id=server_id).first()
         if s is None or not _can_read(db, user, s):
             return None
         if s.auth_mode != "per_user":
             raise McpError("Dieser Server braucht kein eigenes Token")
+        token = _secret(s.auth_scheme, username, token)
+        if not token:
+            raise McpError("Benutzername und Passwort fehlen" if s.auth_scheme == "basic" else "Das Token fehlt")
         row = db.query(McpCredential).filter_by(server_id=s.id, user_id=user["id"]).first()
         if row is None:
             db.add(McpCredential(server_id=s.id, user_id=user["id"], token=token))
@@ -398,6 +431,7 @@ def _connection(s: McpServer, token: str | None) -> dict:
         "args": _args(s),
         "token_env": s.token_env,
         "token": token,
+        "auth_scheme": s.auth_scheme,
         "disabled_tools": _tools_off(s),
     }
 
@@ -419,7 +453,8 @@ def for_chat(user: dict, server_ids: list[int]) -> tuple[list[dict], list[str]]:
             if s.auth_mode == "per_user":
                 cred = db.query(McpCredential).filter_by(server_id=s.id, user_id=user["id"]).first()
                 if cred is None:
-                    notes.append(f"MCP-Server „{s.name}“: Dir fehlt ein eigenes Token (Bereich MCP-Server).")
+                    was = "eine eigene Anmeldung" if s.auth_scheme == "basic" else "ein eigenes Token"
+                    notes.append(f"MCP-Server „{s.name}“: Dir fehlt {was} (Bereich MCP-Server).")
                     continue
                 token = cred.token
             elif s.auth_mode == "shared":

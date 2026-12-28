@@ -359,6 +359,9 @@ class DatabaseService:
                 "",
                 "Oeffentliche Adresse der App (fuer den OIDC-Rueckruf)",
             ),
+            "SEARCH_PROVIDER": ("search", "searxng", "Anbieter der Websuche: searxng, brave oder tavily"),
+            "SEARCH_BRAVE_API_KEY": ("search", "", "API-Key der Brave Search API", True),
+            "SEARCH_TAVILY_API_KEY": ("search", "", "API-Key von Tavily", True),
             "SEARCH_SEARXNG_URL": (
                 "search",
                 "",

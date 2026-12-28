@@ -385,8 +385,8 @@ export function AdminEmbeddingPage() {
     return name ? `${label} (${name})` : label;
   };
   const standardLabel = withName("Standardmodell", defaultRef);
-  // Tabellen und Chat-Bilder nutzen das Modell der Bildbeschreibung, sonst das Standardmodell
-  const visionLabel = withName("Modell der Bildbeschreibung", tasks?.vision.model_ref || defaultRef);
+  // Tabellen und Chat-Bilder folgen der Bildbeschreibung; ohne eigene Wahl dort ist das das Standardmodell
+  const visionLabel = tasks?.vision.model_ref ? withName("Wie Bildbeschreibung", tasks.vision.model_ref) : standardLabel;
 
   useEffect(() => {
     void load();

@@ -1,5 +1,7 @@
 export type McpAuthMode = "none" | "shared" | "per_user";
 
+export type McpAuthScheme = "bearer" | "basic";
+
 export type McpTransport = "http" | "stdio";
 
 export interface McpItem {
@@ -15,6 +17,7 @@ export interface McpItem {
   args: string | null;
   token_env: string | null;
   auth_mode: McpAuthMode;
+  auth_scheme: McpAuthScheme;
   has_owner_token: boolean | null;
   has_my_token: boolean;
   /** false: Modus „eigenes Token“ und der Nutzer hat noch keins hinterlegt */
@@ -51,6 +54,11 @@ export const MCP_AUTH_LABELS: Record<McpAuthMode, string> = {
   none: "Ohne Token",
   shared: "Gemeinsames Token (deins)",
   per_user: "Jeder mit eigenem Token",
+};
+
+export const MCP_SCHEME_LABELS: Record<McpAuthScheme, string> = {
+  bearer: "Token",
+  basic: "Benutzername und Passwort",
 };
 
 export const MCP_TRANSPORT_LABELS: Record<McpTransport, string> = {

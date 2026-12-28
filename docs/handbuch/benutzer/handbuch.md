@@ -143,9 +143,17 @@ in der das Programm sein Token erwartet, z. B. `GITHUB_TOKEN`):
 - **Ohne Token:** Der Server braucht keine Anmeldung.
 - **Gemeinsames Token (deins):** Alle, die den Server nutzen, arbeiten mit
   Ihrem Token und damit mit Ihren Rechten am Server.
-- **Jeder mit eigenem Token:** Wer den Server nutzen will, trägt unter **Mein
-  Token** sein eigenes ein. Der Server erkennt die Person und entscheidet selbst,
+- **Jeder mit eigenem Token:** Wer den Server nutzen will, trägt über das
+  Schlüssel-Symbol (**Mein Token**) sein eigenes ein. Der Server erkennt die Person und entscheidet selbst,
   was sie darf. Ohne eigenes Token ist der Server für sie gesperrt.
+
+Bei einem Server mit Adresse wählen Sie außerdem das **Verfahren**: **Token**
+oder **Benutzername und Passwort**. Letzteres verlangt zum Beispiel die
+MCP-App von Nextcloud (Adresse `https://<Ihre-Cloud>/apps/mcp/`); als Passwort
+legen Sie dort unter *Einstellungen › Sicherheit* ein **App-Passwort** an. Bei
+**Jeder mit eigenem Token** gibt dann jede Person über das Schlüssel-Symbol (**Meine Anmeldung**) ihr
+eigenes Konto ein. Ändern Sie das Verfahren, müssen alle ihre Zugangsdaten neu
+eingeben.
 
 Mit **Testen** prüfen Sie die Verbindung und sehen die Werkzeuge; einzelne
 können Sie abschalten. Mit **Freigeben** machen Sie den Server für Personen,

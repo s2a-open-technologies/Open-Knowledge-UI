@@ -17,7 +17,14 @@ import { api, errorMessage } from "@/lib/api";
 
 interface ToolsOverview {
   stt: { base_url: string; model: string; mode: string; enabled: boolean; has_key: boolean };
-  search: { url: string; categories: string; allow_unmasked: boolean };
+  search: {
+    provider: SearchProvider;
+    url: string;
+    categories: string;
+    allow_unmasked: boolean;
+    has_brave_key: boolean;
+    has_tavily_key: boolean;
+  };
   pii: { url: string; enabled: boolean; has_key: boolean; timeout_s?: number; max_chars?: number };
   library?: { prompts_enabled: boolean; skills_enabled: boolean; skill_scripts_enabled: boolean; mcp_enabled: boolean };
   web_search_available: boolean;
@@ -25,6 +32,25 @@ interface ToolsOverview {
 }
 
 type Kind = "stt" | "search" | "pii";
+
+type SearchProvider = "searxng" | "brave" | "tavily";
+
+const PROVIDER_LABELS: Record<SearchProvider, string> = {
+  searxng: "SearXNG (selbst betrieben)",
+  brave: "Brave Search",
+  tavily: "Tavily",
+};
+
+const EMPTY_SEARCH = {
+  provider: "searxng" as SearchProvider,
+  url: "",
+  categories: "general",
+  allow_unmasked: false,
+  brave_api_key: "",
+  tavily_api_key: "",
+  clear_brave_key: false,
+  clear_tavily_key: false,
+};
 
 function ToolCard({
   icon,
@@ -69,7 +95,7 @@ function ToolCard({
 export function AdminToolsPage() {
   const [data, setData] = useState<ToolsOverview | null>(null);
   const [stt, setStt] = useState({ base_url: "", model: "", mode: "auto", enabled: true, api_key: "" });
-  const [search, setSearch] = useState({ url: "", categories: "general", allow_unmasked: false });
+  const [search, setSearch] = useState(EMPTY_SEARCH);
   const [pii, setPii] = useState({ url: "", enabled: true, api_key: "", timeout_s: 10, max_chars: 12000 });
   const [library, setLibrary] = useState({ prompts_enabled: true, skills_enabled: true, skill_scripts_enabled: false, mcp_enabled: false });
   const [testing, setTesting] = useState<Kind | null>(null);
@@ -78,7 +104,13 @@ export function AdminToolsPage() {
   const apply = (d: ToolsOverview) => {
     setData(d);
     setStt({ base_url: d.stt.base_url, model: d.stt.model, mode: d.stt.mode || "auto", enabled: d.stt.enabled ?? true, api_key: "" });
-    setSearch({ url: d.search.url, categories: d.search.categories, allow_unmasked: d.search.allow_unmasked });
+    setSearch({
+      ...EMPTY_SEARCH,
+      provider: d.search.provider ?? "searxng",
+      url: d.search.url,
+      categories: d.search.categories,
+      allow_unmasked: d.search.allow_unmasked,
+    });
     setLibrary({
       prompts_enabled: d.library?.prompts_enabled ?? true,
       skills_enabled: d.library?.skills_enabled ?? true,
@@ -127,6 +159,10 @@ export function AdminToolsPage() {
       setTesting(null);
     }
   };
+
+  const keyed = search.provider === "searxng" ? null : search.provider;
+  const hasKey = keyed === "brave" ? data?.search.has_brave_key : data?.search.has_tavily_key;
+  const clearKey = keyed === "brave" ? search.clear_brave_key : search.clear_tavily_key;
 
   if (!data) return <div className="p-6 text-sm text-muted-foreground">Lädt …</div>;
 
@@ -289,15 +325,15 @@ Antwort:  {"filtered": "Schreibe [NAME_1]",
 
         <ToolCard
           icon={<Search className="size-4" />}
-          title="Websuche (SearXNG)"
-          hint="Metasuchmaschine, die ein Modell als Werkzeug nutzen darf. Standard ist aus; zuschaltbar je Modell."
+          title="Websuche"
+          hint="Suche im Web, die ein Modell als Werkzeug nutzen darf. Standard ist aus; zuschaltbar je Modell."
           badge={
             <Badge variant={data.web_search_available ? "secondary" : "outline"}>
               {data.web_search_available
                 ? data.web_search_masked
                   ? "bereit (maskiert)"
                   : "bereit, ohne Maskierung"
-                : data.search.url
+                : data.search.provider !== "searxng" || data.search.url
                   ? "braucht PII-Filter oder Freigabe"
                   : "nicht eingerichtet"}
             </Badge>
@@ -305,24 +341,78 @@ Antwort:  {"filtered": "Schreibe [NAME_1]",
           onTest={() => void test("search")}
           testing={testing === "search"}
         >
-          <Field label="Adresse">
-            <Input
-              value={search.url}
-              onChange={(e) => setSearch({ ...search, url: e.target.value })}
-              placeholder="http://searxng:8080"
-            />
+          <Field label="Anbieter">
+            <Select value={search.provider} onValueChange={(v) => setSearch({ ...search, provider: v as SearchProvider })}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(PROVIDER_LABELS) as SearchProvider[]).map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {PROVIDER_LABELS[p]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
-          <Field label="Kategorien" hint="Komma-getrennt, z. B. general,news,science">
-            <Input
-              value={search.categories}
-              onChange={(e) => setSearch({ ...search, categories: e.target.value })}
-            />
-          </Field>
+          {keyed ? (
+            <Field
+              label="API-Key"
+              hint={
+                clearKey
+                  ? "Der gespeicherte Key wird beim Speichern entfernt."
+                  : hasKey
+                    ? "Ein Key ist gespeichert. Leer lassen, um ihn zu behalten."
+                    : "Den Key bekommst du beim Anbieter."
+              }
+            >
+              <div className="flex gap-2">
+                <Input
+                  type="password"
+                  autoComplete="off"
+                  value={keyed === "brave" ? search.brave_api_key : search.tavily_api_key}
+                  onChange={(e) => setSearch({ ...search, [`${keyed}_api_key`]: e.target.value, [`clear_${keyed}_key`]: false })}
+                  placeholder={hasKey ? "••••••••" : ""}
+                />
+                {hasKey ? (
+                  <Button
+                    variant="ghost"
+                    className="text-destructive"
+                    disabled={clearKey}
+                    onClick={() => setSearch({ ...search, [`${keyed}_api_key`]: "", [`clear_${keyed}_key`]: true })}
+                  >
+                    Entfernen
+                  </Button>
+                ) : null}
+              </div>
+            </Field>
+          ) : null}
+          {keyed ? (
+            <p className="text-xs text-muted-foreground sm:col-span-2">
+              Suchanfragen gehen direkt an {PROVIDER_LABELS[keyed]}. Prüfe dessen Datenschutzbedingungen und Kosten.
+            </p>
+          ) : (
+            <>
+            <Field label="Adresse">
+              <Input
+                value={search.url}
+                onChange={(e) => setSearch({ ...search, url: e.target.value })}
+                placeholder="http://searxng:8080"
+              />
+            </Field>
+            <Field label="Kategorien" hint="Komma-getrennt, z. B. general,news,science">
+              <Input
+                value={search.categories}
+                onChange={(e) => setSearch({ ...search, categories: e.target.value })}
+              />
+            </Field>
+            </>
+          )}
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border-base px-3 py-2 sm:col-span-2">
             <div>
               <Label className="text-sm">Auch ohne PII-Filter erlauben</Label>
               <p className="text-xs text-muted-foreground">
-                Ohne aktiven PII-Filter gehen Suchanfragen unmaskiert an SearXNG und von dort an Suchmaschinen.
+                Ohne aktiven PII-Filter gehen Suchanfragen unmaskiert an den Anbieter bzw. die Suchmaschinen.
                 Zuschalten musst du die Websuche weiterhin je Modell.
               </p>
             </div>

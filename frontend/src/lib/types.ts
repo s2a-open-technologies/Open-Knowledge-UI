@@ -216,7 +216,7 @@ export interface ModelsResponse {
   models: ModelEntry[];
   errors: { connection_id: number; connection: string; error: string }[];
   default: string;
-  // Websuche pro Modell nur zuschaltbar, wenn SearXNG und PII-Filter eingerichtet sind
+  // Websuche pro Modell nur zuschaltbar, wenn Suchanbieter und PII-Filter eingerichtet sind
   web_search_available?: boolean;
   // true: der PII-Filter maskiert Suchanfragen; false: sie gehen unmaskiert raus (Warnhinweis)
   web_search_masked?: boolean;

@@ -76,18 +76,18 @@ export function KnowledgePage() {
         {loading ? (
           <p className="text-muted-foreground">Lade…</p>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-3">
             {items.map((k) => (
               <Link key={k.id} to={`/knowledge/${k.id}`} className="block">
-                <Card className="h-full p-4 transition-colors hover:bg-surface-subtle">
-                  <CardContent className="flex h-full flex-col gap-3 p-0">
-                    <div className="flex items-start gap-3">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary">
-                        <NotebookText className="size-5 text-primary-foreground" />
+                <Card className="h-full p-3 transition-colors hover:bg-surface-subtle">
+                  <CardContent className="flex h-full flex-col gap-2 p-0">
+                    <div className="flex items-center gap-2">
+                      <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary">
+                        <NotebookText className="size-4 text-primary-foreground" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <h2 className="truncate font-semibold">{k.name}</h2>
-                        <span className="text-xs text-muted-foreground">
+                        <h2 className="truncate text-sm font-semibold leading-tight">{k.name}</h2>
+                        <span className="block truncate text-xs text-muted-foreground">
                           {k.is_default ? "Standard · " : ""}
                           {k.kind === "external" ? "extern · " : ""}
                           {k.kind === "sql" ? "SQL · " : ""}
@@ -96,10 +96,10 @@ export function KnowledgePage() {
                         </span>
                       </div>
                     </div>
-                    <p className="line-clamp-3 flex-1 text-sm text-muted-foreground">
+                    <p className="line-clamp-2 flex-1 text-xs text-muted-foreground">
                       {k.description || "Keine Beschreibung"}
                     </p>
-                    <div className="flex gap-4 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
                         <FileText className="size-3.5" />
                         {k.kind === "external" ? "Fremder Vektorspeicher" : k.kind === "sql" ? "SQL-Datenbank (nur lesend)" : `${k.document_count} Dokumente`}

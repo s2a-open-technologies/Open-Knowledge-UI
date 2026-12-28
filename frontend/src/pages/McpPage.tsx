@@ -56,48 +56,52 @@ export function McpPage() {
         ) : servers.length === 0 ? (
           <p className="text-sm text-muted-foreground">Noch keine MCP-Server.</p>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-3">
             {servers.map((s) => (
-              <Card key={s.id} className="h-full p-4">
-                <CardContent className="flex h-full flex-col gap-3 p-0">
-                  <div className="flex items-start gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary">
-                      <Plug className="size-5 text-primary-foreground" />
+              <Card key={s.id} className="h-full p-3">
+                <CardContent className="flex h-full flex-col gap-2 p-0">
+                  <div className="flex items-center gap-2">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary">
+                      <Plug className="size-4 text-primary-foreground" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h2 className="truncate font-semibold">{s.name}</h2>
-                      <span className="text-xs text-muted-foreground">
+                      <h2 className="truncate text-sm font-semibold leading-tight">{s.name}</h2>
+                      <span className="block truncate text-xs text-muted-foreground">
                         {s.mine ? (s.is_public ? "öffentlich" : "privat") : `von ${s.owner ?? "?"}`} · {MCP_AUTH_LABELS[s.auth_mode]}
                       </span>
                     </div>
                   </div>
-                  <p className="line-clamp-3 flex-1 text-sm text-muted-foreground">{s.description || "Keine Beschreibung"}</p>
+                  <p className="line-clamp-2 flex-1 text-xs text-muted-foreground">{s.description || "Keine Beschreibung"}</p>
                   {s.auth_mode === "per_user" && !s.has_my_token ? (
-                    <p className="text-xs text-amber-600 dark:text-amber-400">Dir fehlt ein eigenes Token, sonst ist der Server im Chat gesperrt.</p>
+                    <button type="button" onClick={() => setTokenFor(s)} className="text-left text-xs text-amber-600 underline dark:text-amber-400">
+                      {s.auth_scheme === "basic" ? "Anmeldung" : "Token"} fehlt: jetzt eintragen
+                    </button>
                   ) : null}
                   {s.mine && s.last_error ? <p className="text-xs text-destructive">Letzter Test: {s.last_error}</p> : null}
-                  <div className="flex flex-wrap gap-1">
+                  <div className="-mb-1 flex items-center gap-0.5">
                     {s.auth_mode === "per_user" ? (
-                      <Button variant="ghost" size="sm" onClick={() => setTokenFor(s)}>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        title={s.auth_scheme === "basic" ? "Meine Anmeldung" : "Mein Token"}
+                        aria-label={s.auth_scheme === "basic" ? "Meine Anmeldung" : "Mein Token"}
+                        onClick={() => setTokenFor(s)}
+                      >
                         <KeyRound className="size-4" />
-                        Mein Token
                       </Button>
                     ) : null}
                     {s.mine ? (
                       <>
-                        <Button variant="ghost" size="sm" onClick={() => setEditing(s)}>
+                        <Button variant="ghost" size="icon-sm" title="Bearbeiten" aria-label="Bearbeiten" onClick={() => setEditing(s)}>
                           <Pencil className="size-4" />
-                          Bearbeiten
                         </Button>
                         {can_share ? (
-                          <Button variant="ghost" size="sm" onClick={() => setSharing(s)}>
+                          <Button variant="ghost" size="icon-sm" title="Freigeben" aria-label="Freigeben" onClick={() => setSharing(s)}>
                             <Share2 className="size-4" />
-                            Freigeben
                           </Button>
                         ) : null}
-                        <Button variant="ghost" size="sm" className="ml-auto text-destructive" onClick={() => setDeleting(s)}>
+                        <Button variant="ghost" size="icon-sm" title="Löschen" aria-label="Löschen" className="ml-auto text-destructive" onClick={() => setDeleting(s)}>
                           <Trash2 className="size-4" />
-                          Löschen
                         </Button>
                       </>
                     ) : null}

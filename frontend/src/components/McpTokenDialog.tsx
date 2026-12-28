@@ -25,10 +25,14 @@ interface McpTokenDialogProps {
 // Eigenes Token für einen freigegebenen Server (Modus „jeder mit eigenem Token“).
 export function McpTokenDialog({ open, onOpenChange, server, onChanged }: McpTokenDialogProps) {
   const [token, setToken] = useState("");
+  const [username, setUsername] = useState("");
+  const basic = server?.auth_scheme === "basic";
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (open) setToken("");
+    if (!open) return;
+    setToken("");
+    setUsername("");
   }, [open]);
 
   const run = async (call: () => Promise<unknown>, done: string) => {
@@ -49,21 +53,32 @@ export function McpTokenDialog({ open, onOpenChange, server, onChanged }: McpTok
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Mein Token für „{server?.name}“</DialogTitle>
+          <DialogTitle>
+            {basic ? "Meine Anmeldung" : "Mein Token"} für „{server?.name}“
+          </DialogTitle>
           <DialogDescription>
-            Der Server erkennt dich an diesem Token und entscheidet selbst, was du darfst. Es wird verschlüsselt gespeichert, ist nur für dich
-            und wird nie wieder angezeigt. Das Token holst du dir beim Betreiber des Servers.
+            Der Server erkennt dich daran und entscheidet selbst, was du darfst. Die Angaben werden verschlüsselt
+            gespeichert, sind nur für dich und werden nie wieder angezeigt.{" "}
+            {basic
+              ? "Viele Server, etwa Nextcloud, erwarten ein App-Passwort statt des Anmeldepassworts."
+              : "Das Token holst du dir beim Betreiber des Servers."}
           </DialogDescription>
         </DialogHeader>
+        {basic ? (
+          <div className="space-y-2">
+            <Label htmlFor="mcp-my-username">Benutzername</Label>
+            <Input id="mcp-my-username" autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value)} />
+          </div>
+        ) : null}
         <div className="space-y-2">
-          <Label htmlFor="mcp-my-token">Token</Label>
+          <Label htmlFor="mcp-my-token">{basic ? "Passwort" : "Token"}</Label>
           <Input
             id="mcp-my-token"
             type="password"
             autoComplete="off"
             value={token}
             onChange={(e) => setToken(e.target.value)}
-            placeholder={server?.has_my_token ? "gespeichert (neu eingeben zum Ersetzen)" : "Bearer-Token"}
+            placeholder={server?.has_my_token ? "gespeichert (neu eingeben zum Ersetzen)" : basic ? "" : "Bearer-Token"}
           />
         </div>
         <DialogFooter>
@@ -81,8 +96,8 @@ export function McpTokenDialog({ open, onOpenChange, server, onChanged }: McpTok
             Abbrechen
           </Button>
           <Button
-            disabled={busy || !token.trim()}
-            onClick={() => server && void run(() => api.put(`/api/mcp/${server.id}/token`, { token: token.trim() }), "Token gespeichert")}
+            disabled={busy || !token.trim() || (basic && !username.trim())}
+            onClick={() => server && void run(() => api.put(`/api/mcp/${server.id}/token`, { token: token.trim(), username: username.trim() }), "Gespeichert")}
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}
             Speichern

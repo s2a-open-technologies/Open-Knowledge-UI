@@ -230,7 +230,7 @@ export function AdminAuditPage() {
     : events;
 
   return (
-    <div className="space-y-4 overflow-y-auto p-4">
+    <div className="h-full space-y-4 overflow-y-auto p-4">
       <ArchiveCard />
       <RetentionCard />
       <Card>

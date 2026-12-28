@@ -17,8 +17,10 @@ import { Switch } from "@/components/ui/switch";
 import { api, errorMessage } from "@/lib/api";
 import {
   MCP_AUTH_LABELS,
+  MCP_SCHEME_LABELS,
   MCP_TRANSPORT_LABELS,
   type McpAuthMode,
+  type McpAuthScheme,
   type McpItem,
   type McpTestResult,
   type McpTool,
@@ -45,6 +47,8 @@ export function McpDialog({ open, onOpenChange, server, onChanged }: McpDialogPr
   const [tokenEnv, setTokenEnv] = useState("");
   const [authMode, setAuthMode] = useState<McpAuthMode>("per_user");
   const [token, setToken] = useState("");
+  const [scheme, setScheme] = useState<McpAuthScheme>("bearer");
+  const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<McpTestResult | null>(null);
@@ -61,10 +65,14 @@ export function McpDialog({ open, onOpenChange, server, onChanged }: McpDialogPr
     setTokenEnv(server?.token_env ?? "");
     setAuthMode(server?.auth_mode ?? "per_user");
     setToken("");
+    setScheme(server?.auth_scheme ?? "bearer");
+    setUsername("");
     setTest(null);
   }, [open, server]);
 
   const stdio = transport === "stdio";
+  // Benutzername und Passwort gibt es nur bei einer Adresse
+  const basic = !stdio && authMode !== "none" && scheme === "basic";
   const valid =
     name.trim().length > 0 &&
     (stdio ? args.trim().length > 0 && (authMode === "none" || tokenEnv.trim().length > 0) : url.trim().length > 0);
@@ -82,14 +90,19 @@ export function McpDialog({ open, onOpenChange, server, onChanged }: McpDialogPr
         args: stdio ? args.trim() : "",
         token_env: stdio && authMode !== "none" ? tokenEnv.trim() : "",
         auth_mode: authMode,
+        auth_scheme: basic ? "basic" : "bearer",
       };
       // leer lassen = Token unverändert; nur im Modus „gemeinsam“ gibt es eines
-      if (authMode === "shared" && token) body.token = token;
+      if (authMode === "shared" && (token || (basic && username))) {
+        body.token = token;
+        if (basic) body.username = username.trim();
+      }
       const saved = current
         ? await api.put<McpItem>(`/api/mcp/${current.id}`, body)
         : await api.post<McpItem>("/api/mcp", body);
       setCurrent(saved);
       setToken("");
+      setUsername("");
       onChanged();
       toast.success("MCP-Server gespeichert. Du kannst die Verbindung jetzt testen.");
     } catch (e) {
@@ -241,6 +254,28 @@ export function McpDialog({ open, onOpenChange, server, onChanged }: McpDialogPr
                   : "Der Server braucht keine Anmeldung."}
             </p>
           </div>
+          {!stdio && authMode !== "none" ? (
+            <div className="space-y-2">
+              <Label>Verfahren</Label>
+              <Select value={scheme} onValueChange={(v) => setScheme(v as McpAuthScheme)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(MCP_SCHEME_LABELS) as McpAuthScheme[]).map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {MCP_SCHEME_LABELS[m]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {basic ? (
+                <p className="text-xs text-muted-foreground">
+                  Viele Server, etwa Nextcloud, erwarten hier ein App-Passwort statt des Anmeldepassworts.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {stdio && authMode !== "none" ? (
             <div className="space-y-2">
               <Label htmlFor="mcp-token-env">Umgebungsvariable für das Token</Label>
@@ -256,16 +291,28 @@ export function McpDialog({ open, onOpenChange, server, onChanged }: McpDialogPr
               </p>
             </div>
           ) : null}
+          {authMode === "shared" && basic ? (
+            <div className="space-y-2">
+              <Label htmlFor="mcp-username">Benutzername</Label>
+              <Input
+                id="mcp-username"
+                autoComplete="off"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder={current?.has_owner_token ? "gespeichert (leer lassen = unverändert)" : ""}
+              />
+            </div>
+          ) : null}
           {authMode === "shared" ? (
             <div className="space-y-2">
-              <Label htmlFor="mcp-token">Token</Label>
+              <Label htmlFor="mcp-token">{basic ? "Passwort" : "Token"}</Label>
               <Input
                 id="mcp-token"
                 type="password"
                 autoComplete="off"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder={current?.has_owner_token ? "gespeichert (leer lassen = unverändert)" : "Bearer-Token"}
+                placeholder={current?.has_owner_token ? "gespeichert (leer lassen = unverändert)" : basic ? "" : "Bearer-Token"}
               />
             </div>
           ) : null}
@@ -282,7 +329,8 @@ export function McpDialog({ open, onOpenChange, server, onChanged }: McpDialogPr
             </div>
             {current.auth_mode === "per_user" && !current.has_my_token ? (
               <p className="text-xs text-muted-foreground">
-                Zum Testen brauchst du dein eigenes Token (Schaltfläche „Mein Token“ an der Karte).
+                Zum Testen brauchst du {current.auth_scheme === "basic" ? "deine eigene Anmeldung" : "dein eigenes Token"} (Schaltfläche „
+                {current.auth_scheme === "basic" ? "Meine Anmeldung" : "Mein Token"}“ an der Karte).
               </p>
             ) : null}
             {test && !test.success ? <p className="text-sm text-destructive">{test.error}</p> : null}
