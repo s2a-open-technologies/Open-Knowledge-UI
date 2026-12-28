@@ -6,6 +6,8 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-28
+
 ### Neu
 
 - **Websuche: Anbieter wählbar.** Unter Administration › Tools stehen SearXNG (Standard), Brave Search und Tavily zur Wahl; für Brave und Tavily trägt man einen API-Key ein. Migration 0050.
@@ -394,7 +396,8 @@ Erste Version mit React-Oberfläche, Mehrbenutzerbetrieb und konfigurierbaren Mo
 - Messung mit `bge-m3` und `bge-reranker-v2-m3` auf einer RTX 3060 (gleiche 13 Fragen): Hybrid allein Treffer@1 12/13 (MiniLM: 10/13), mit Reranker 13/13.
 - Chat-Anhänge offener Chats sind nach einem Wechsel des Embedding-Modells nicht mehr durchsuchbar (kurzlebig, neu anhängen genügt).
 
-[Unreleased]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/s2a-open-technologies/Open-Knowledge-UI/compare/v0.3.0...v0.3.1
